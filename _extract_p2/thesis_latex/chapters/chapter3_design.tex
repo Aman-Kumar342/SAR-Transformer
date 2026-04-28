@@ -1,0 +1,94 @@
+\chapter{System Analysis and Design}
+\label{chap:design}
+
+\section{Proposed System Architecture}
+\label{sec:design:arch}
+
+The suggested model, known as \STSAR{}, consists of an end-to-end, edge-deployable model for multi-temporal SAR change detection via knowledge distillation. The architecture can transform the raw SAR image sequences to meaningful urban resilience indicators via an effective yet light pipeline of operations.
+
+In total, there are five main interdependent stages in the architectural workflow:
+
+\begin{enumerate}
+  \item \textbf{Multi-Temporal SAR Ingestion \& Preprocessing.} Firstly, a sequence of SAR images $(t_1, t_2, \ldots, t_n)$ pertaining to the same geographical area at different time steps is inputted. Given the extreme right-skewness of the Gamma distribution of SAR with multiplicative speckle noise, the raw images are transformed using the GPU-enabled Log-Yeo-Johnson preprocessing algorithm. Thus, all CPU overheads are completely bypassed for efficient gradient descent optimisation on the spot.
+  \item \textbf{Spatial Feature Extraction.} The normalised multi-temporal frames are next sent into a compact Convolutional Neural Network feature extractor. Namely, the MobileNetV3-Small model is employed to encode the dense spatial features pertaining to the urban landscape at different time steps.
+  \item \textbf{Temporal Evolution Modelling.} Next, in order to establish correlations of these spatial features across the temporal dimension, the feature maps are sent through a Convolutional Long Short-Term Memory (ConvLSTM) network. Unlike transformers that suffer from quadratic memory complexity $\mathcal{O}(T^{2})$, ConvLSTM maintains linear complexity $\mathcal{O}(T)$ while preserving the 2-D spatial topology required to map physical urban growth.
+  \item \textbf{Dynamic MoE Knowledge Distillation (the Decoder).} The core innovation lies in the decoding and classification phase. The system employs a Dynamic Mixture-of-Experts (MoE) attention-routing mechanism. During training, four heavy ``teacher'' networks (each a ResNet-18 U-Net) are specialised in specific change types (construction, demolition, vegetation, and roads) via per-task target derivation. The lightweight student model dynamically learns soft routing weights that decide which expert's knowledge to trust for the specific input. This compresses the 224\,MB ensemble of teacher knowledge into a single 34\,MB, 9.0\,M-parameter student model.
+  \item \textbf{Change Representation and Resilience Output.} Finally, the decoder produces precise multi-class change-type classification maps. These pixel-wise maps are then ingested by the resilience-calculation module, which outputs the four quantitative urban-planning metrics: Urban Growth Rate, Infrastructure Stability, Recovery Index, and Urban Volatility.
+\end{enumerate}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.95\textwidth]{fig_3_1_architecture.png}
+  \caption{Proposed system architecture of \STSAR{}, showing the five-stage pipeline from multi-temporal SAR ingestion to urban-resilience indicator generation.}
+  \label{fig:arch}
+\end{figure}
+
+\section{Requirement Analysis}
+\label{sec:design:requirements}
+
+Developing an edge-deployable, multi-temporal deep-learning framework requires a combination of geospatial processing tools, deep-learning libraries, and hardware that can handle both heavy-parameter training and lightweight edge inference. Tables~\ref{tab:software} and~\ref{tab:hardware} list the resulting software and hardware requirements.
+
+\subsection{Software Requirements}
+\label{sec:design:software}
+
+Python acts as the major programming language throughout the pipeline with the assistance of Bash scripts for datasets. PyTorch~2.0 was selected as the main framework since it utilises a dynamic computational graph required for MoE routing.
+
+\begin{table}[H]
+  \centering
+  \caption{Software requirements for \STSAR{}.}
+  \label{tab:software}
+  \small
+  \begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{3.5cm}>{\raggedright\arraybackslash}p{4.8cm}>{\raggedright\arraybackslash}X@{}}
+    \toprule
+    \textbf{Category} & \textbf{Technology / Library} & \textbf{Purpose}\\
+    \midrule
+    Deep Learning Framework      & PyTorch 2.0                         & Core architecture, tensor ops, backpropagation \\
+    Computer Vision Utilities    & TorchVision, TorchMetrics           & Pretrained MobileNetV3, evaluation metrics (IoU, F1) \\
+    Geospatial \& SAR Processing & SNAP Toolbox, GDAL, Rasterio, PySAR & Co-registration, calibration, polarimetric handling \\
+    Machine Learning Tools       & Scikit-learn                        & Fitting the Yeo-Johnson power transformation \\
+    Deployment \& Optimisation   & NVIDIA TensorRT, ONNX               & Mixed-precision execution, edge model export \\
+    Experiment Management        & Weights \& Biases, Docker           & Live experiment tracking, reproducible environments \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\subsection{Hardware Requirements}
+\label{sec:design:hardware}
+
+A significant challenge in deep-learning-based SAR analysis is the computational divide between the training phase and the deployment phase. Training four heavy teacher networks requires substantial VRAM, whereas the final distilled student is explicitly designed to operate on low-power hardware.
+
+\begin{table}[H]
+  \centering
+  \caption{Hardware requirements for \STSAR{}.}
+  \label{tab:hardware}
+  \small
+  \begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{3.8cm}>{\raggedright\arraybackslash}p{4.6cm}>{\raggedright\arraybackslash}X@{}}
+    \toprule
+    \textbf{Operational Phase} & \textbf{Hardware Specification} & \textbf{Primary Function}\\
+    \midrule
+    Model Training            & NVIDIA A100 (40\,GB VRAM) & Training the 4-teacher 224\,MB ensemble and the student ConvLSTM \\
+    Edge Deployment Testing   & NVIDIA Jetson Xavier NX   & Validating the 34\,MB student's 26\,ms real-time inference target \\
+    Local Development         & Apple MacBook Pro M2      & Pipeline scripting, data exploration, baseline CPU benchmarks \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\section{Module Decomposition}
+\label{sec:design:modules}
+
+To ensure high cohesion and low coupling, the \STSAR{} system is divided into five distinct functional modules. Each module is responsible for a specific phase of the data pipeline, from raw image ingestion to the final generation of urban-resilience metrics.
+
+\begin{enumerate}
+  \item \textbf{GPU-Accelerated Preprocessing Module.} Ingests raw multi-temporal SAR imagery directly into GPU memory and applies a Log-Yeo-Johnson transformation to stabilise the heavily right-skewed Gamma distribution of speckle. Performing logarithmic conversion and power transformation entirely on hardware ensures gradient stability without slowing the data-loading process.
+  \item \textbf{Spatial Feature Extraction Module.} Uses a highly optimised MobileNetV3-Small encoder to extract dense 2-D spatial feature maps for each time step, capturing the physical layout of the city (buildings, roads, and green spaces) at that instant.
+  \item \textbf{ConvLSTM Temporal Fusion Module.} Processes the spatial feature maps sequentially across the temporal window. The ConvLSTM computes temporal dependencies via convolutional gates while strictly preserving the 2-D spatial topology, ensuring that physical urban growth is mapped accurately at linear computational complexity.
+  \item \textbf{Dynamic MoE Distillation Module.} The core decision-making engine. During training, an ensemble of four teacher networks acts as specialised experts; the student then learns soft attention weights $(\alpha_1,\ldots,\alpha_4)$ to decide whose knowledge to prioritise per input. This allows the compact 34\,MB student to perform multi-class change detection while remaining small enough for edge deployment.
+  \item \textbf{Urban Resilience Indicator Generation Module.} Bridges the gap between deep-learning outputs and practical urban governance. Pixel-wise change classification maps are mathematically translated into four continuous metrics (Urban Growth Rate, Infrastructure Stability Index, Recovery Index, and Urban Volatility Score) providing immediate quantitative insight for city planners and disaster-response teams.
+\end{enumerate}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.95\textwidth]{fig_3_2_modules.png}
+  \caption{Functional module decomposition of the \STSAR{} system, highlighting the five interconnected modules from data acquisition through resilience indicator generation.}
+  \label{fig:modules}
+\end{figure}

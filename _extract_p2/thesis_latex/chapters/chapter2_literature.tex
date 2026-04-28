@@ -1,0 +1,59 @@
+\chapter{Literature Survey}
+\label{chap:lit}
+
+\section{Introduction}
+\label{sec:lit:intro}
+
+The use of remote sensing has undergone tremendous transformation within the last decade due to developments in deep learning techniques. The ability to detect changes at the state level using multi-temporal analysis is a crucial concept within remote sensing. According to the classification by \cite{zhu2022multi}, there is a gradual evolution from the simplistic Binary Change Detection (BCD) model to the more complex demands posed by the Multi-Class Change Detection (MCD). Despite this, designing deep learning models that accommodate the probabilistic nature of SAR data is still an open area of research.
+
+This chapter explores the history of change detection methods, the technical evolution from optical sensors to SAR systems, and provides a critical evaluation of the current deep learning landscape, focusing on inefficiency challenges, binary assumptions, and optimisation for edge devices.
+
+\section{Evolution of Change Detection Techniques}
+\label{sec:lit:evolution}
+
+Initial change detection approaches have primarily employed optical multi-spectral imaging, combined with conventional machine learning methods that could detect changes over time. \cite{musku2025spsa}, for instance, studied the SPSA-based enhanced random forest approach. While the method offered better feature selection and robustness to noise, it was inherently limited to optical data, rendering it ineffective for the all-weather, continuous monitoring required in urban SAR applications. Similarly, \cite{shah2024psosvm} combined Particle Swarm Optimisation with a Support Vector Machine; although the algorithm achieved better convergence than classical SVMs, its reliance on hand-crafted features resulted in poor scalability when applied to complex cityscapes.
+
+Recognising the fatal flaw of optical sensors (their vulnerability to cloud cover and darkness) the research focus naturally shifted toward Synthetic Aperture Radar. Early SAR change-detection methods used statistical and unsupervised techniques to bypass the need for massive labelled datasets. \cite{zhang2022hfem} proposed an unsupervised SAR change-detection framework based on histogram fitting error minimisation. This approach was highly effective for scenarios with very few changes since it required no labelled data; however, it struggled significantly to interpret the complex microwave backscatter produced by dense, heterogeneous urban structures.
+
+Other traditional SAR approaches sought to combine multiple data dimensions. \cite{mastro2022insar} developed a technique that exploited complementary SAR features by combining SAR intensity with InSAR coherence information. While technically effective, this method was not deep-learning-based and required painstakingly precise image co-registration, which severely bottlenecked its processing speed. Ultimately, the inability of these classical machine-learning and statistical methods to seamlessly handle speckle noise and the intricate scattering mechanisms of urban environments necessitated a shift toward deep-learning architectures.
+
+\section{Deep Learning Detection Models}
+\label{sec:lit:deep}
+
+CNN's emergence was therefore seen as a significant point in remote sensing. Rather than depending on thresholds defined by handcrafted statistics, research focused on training deep neural networks to generate features based on SAR images autonomously. \cite{kevala2026sarcdnet} used SARCDNet, an improved deep learning framework for processing bi-temporal SAR images. Although this framework yielded excellent feature extraction results, it could not be extended beyond binary changes, and did not have any temporal modelling capability.
+
+There is always an issue of data scarcity when implementing SAR in deep learning. To solve this problem, \cite{lai2026synthetic} suggested a framework for change detection in SAR images that works using synthetic SAR images. This method solved the problem of data deficiency but presented a synthetic-real domain gap challenge that hinders its usability. \cite{gomes2026airstrip} created a Sentinel-1 infrastructure dataset; however, such datasets lack change detection frameworks.
+
+A vast majority of existing deep-learning architectures are also highly event-specific or domain-restricted. \cite{zhao2025floodreview} extensively reviewed multi-temporal Sentinel-1 CNNs for flood mapping and \cite{zhao2023floodbeijing} implemented one for the Beijing area; while they exhibited strong disaster-response relevance, they were tailored to single-event anomalies rather than continuous urban evolution. \cite{liu2026shipdetect} applied spatio-temporal fusion for ship detection, and \cite{jiang2025farmland} leveraged deep learning for farmland change monitoring. While effective in their respective niches, these object-specific and rural-focused approaches fail to translate to the heterogeneous, multi-class complexities of dense urban cityscapes.
+
+Some studies have attempted to enhance feature extraction through multi-modal fusion. \cite{chen2024lcz} introduced a multi-branch CNN that fused SAR and optical data for local-climate-zone classification. However, this cross-domain feature learning re-introduces the primary limitation of optical imagery (the absolute requirement for clear weather and daylight) thereby nullifying the 24/7 advantage of SAR. Ultimately, this over-reliance on binary classifications, event-specific models, and optical-dependent fusions leaves a substantial literature gap for a unified, SAR-exclusive framework capable of multi-class urban change detection.
+
+\section{Temporal Modelling and Optimisation}
+\label{sec:lit:temporal}
+
+Cities are very dynamic areas where there is never a single ``before'' and ``after'' event but rather an ongoing temporal process. Even though we have multiple SAR data sets at our disposal, most research still depends on simplistic methods of comparison through differencing. As a result, research is shifting towards the use of temporal modelling approaches. \cite{iandolo2023multitemporal} showed how temporal analysis could be performed with machine learning, even though the research was focused mostly on optical imagery processed by cloud services like Google Earth Engine.
+
+When dealing with SAR imagery, the temporal dynamics must be captured together with the spatial one, hence requiring models that maintain the spatial information. Simple RNNs and standard LSTMs disregard the spatial relationship and transform the data into one-dimensional space. Convolutional LSTM (ConvLSTM) networks~\cite{shi2015convlstm} avoid this problem by using convolutional gates, capturing temporal dependencies across multiple SAR acquisitions while preserving the 2-D spatial topology of the underlying scene.
+
+Alongside temporal modelling, deployment optimisation remains a critical frontier. \cite{li2026frequency} introduced frequency-domain feature-enhancement networks to address scale differences in multi-temporal SAR, highlighting the necessity for specialised feature processing. However, typical high-accuracy temporal models remain computationally expensive: processing complex SAR backscatter traditionally relies on CPU-bound normalisation techniques, creating a massive inference bottleneck that prevents real-time application. Furthermore, multi-class change detection (such as simultaneously tracking building construction, demolition, vegetation, and roads) requires ensembles of models (multiple ResNet-18 or U-Net streams) that can easily exceed 220\,MB in size, rendering them impossible to deploy on edge devices like field tablets or drones. This computational overhead motivates advanced model-compression strategies and sets the stage for edge-optimised frameworks based on knowledge distillation that can dramatically reduce parameter footprints without sacrificing accuracy.
+
+\section{Deep Learning for Urban Resilience}
+\label{sec:lit:resilience}
+
+A significant portion of current remote-sensing research stops at the generation of pixel-wise change maps. While producing a high-accuracy map of a demolished neighbourhood or a newly constructed industrial park is a substantial technical achievement, it often fails to provide immediate, tangible value to city planners and policymakers. The academic focus has traditionally remained anchored on computer-vision metrics (such as Intersection over Union (IoU) or F1 scores) rather than on practical urban-governance applications.
+
+Recent interdisciplinary studies emphasise the critical need to bridge this gap between raw spatial data and actionable urban-resilience indicators. Urban resilience requires quantitative data on how a city breathes and evolves: municipal authorities need to track \emph{Urban Growth Rate} (built-up expansion over time), monitor \emph{Infrastructure Stability} (persistent unchanged regions), calculate a \emph{Recovery Index} (comparing pre- and post-disaster SAR consistency), and measure \emph{Urban Volatility} (the frequency and intensity of land-use changes). Currently, there is a distinct lack of end-to-end frameworks that not only detect physical changes via SAR but also automatically translate those pixel-level changes into standardised, actionable metrics for resilient urban planning.
+
+\section{Summary of Literature Gap}
+\label{sec:lit:gap}
+
+Despite the fast-paced developments in deep learning algorithms for SAR images, several research gaps continue to persist in this area:
+
+\begin{itemize}
+  \item \textbf{Deployment Barrier.} The current accurate models (ResNet and U-Net ensembles) are overly bulky and computationally intensive (typically exceeding 220\,MB), thus excluding any opportunity to deploy such models to edge devices, e.g., field tablets or drones during live disaster relief.
+  \item \textbf{Inefficiencies of Preprocessing.} The current normalisation methods employed in the SAR preprocessing stage use predominantly CPU-based techniques, thereby leading to massive data loading and inference delays and making any lightweight neural network useless due to these performance barriers.
+  \item \textbf{Bi-Temporal and Binary Classification.} The overwhelming majority of the literature is limited in its focus to analysing two images (bi-temporal classification) and binary change (change/no change). Long-term modelling of urban change using multi-temporal images is not feasible, and dynamic classification of changes in multiple urban classes fails.
+  \item \textbf{Lack of Policy-Relevant Metrics.} While generating change maps, most of the models cannot translate this information into actionable resilience metrics that can be used to inform decision-makers.
+\end{itemize}
+
+All of the identified research gaps are directly addressed by the proposed \STSAR{} architecture. By combining GPU-accelerated Log-Yeo-Johnson preprocessing, ConvLSTM temporal fusion, and a Dynamic Mixture-of-Experts knowledge-distillation framework, it delivers an edge-deployable, end-to-end urban-planning tool.

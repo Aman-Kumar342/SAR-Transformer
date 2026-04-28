@@ -1,0 +1,108 @@
+% ─── Geometry & encoding ─────────────────────────────────────────────────
+\usepackage[a4paper,top=2.5cm,bottom=2.5cm,left=3cm,right=2.5cm]{geometry}
+\emergencystretch=3em
+\hyphenpenalty=1500
+\tolerance=1000
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{textcomp}
+
+% ─── Graphics, math, tables ──────────────────────────────────────────────
+\usepackage{graphicx}
+\graphicspath{{figures/}}
+\usepackage{amsmath, amssymb, amsfonts, mathtools}
+\numberwithin{equation}{section}
+\usepackage{booktabs, array, longtable, multirow, tabularx}
+\usepackage{caption}
+\captionsetup{font=small,labelfont=bf,labelsep=period}
+\usepackage{subcaption}
+\usepackage{float}
+\usepackage{pdfpages}
+
+% ─── Layout, spacing, headers ────────────────────────────────────────────
+\usepackage{setspace}
+\onehalfspacing
+\usepackage{fancyhdr}
+\setlength{\headheight}{15pt}
+\addtolength{\topmargin}{-3pt}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\nouppercase{\leftmark}}
+\fancyhead[R]{\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\usepackage{titlesec}
+\titleformat{\chapter}[display]
+  {\normalfont\huge\bfseries\color{black!85}}
+  {\chaptertitlename\ \thechapter}{20pt}{\Huge}
+\titlespacing*{\chapter}{0pt}{-30pt}{30pt}
+
+% ─── Hyperlinks ──────────────────────────────────────────────────────────
+\usepackage{xcolor}
+\definecolor{linkcol}{HTML}{0B1F4F}
+\definecolor{citecol}{HTML}{1F3C88}
+\definecolor{urlcol}{HTML}{1F77B4}
+\usepackage[hidelinks]{hyperref}
+\hypersetup{
+  colorlinks=true,
+  linkcolor=linkcol,
+  citecolor=citecol,
+  urlcolor=urlcol,
+  pdfborder={0 0 0}
+}
+
+% ─── Lists ────────────────────────────────────────────────────────────────
+\usepackage{enumitem}
+\setlist[itemize]{leftmargin=2em,itemsep=2pt,topsep=2pt}
+\setlist[enumerate]{leftmargin=2em,itemsep=2pt,topsep=2pt}
+
+% ─── Code listings ───────────────────────────────────────────────────────
+\usepackage{listings}
+\definecolor{codebg}{HTML}{F8FAFC}
+\definecolor{codekey}{HTML}{1F3C88}
+\definecolor{codestr}{HTML}{B45309}
+\definecolor{codecom}{HTML}{15803D}
+\definecolor{codeline}{HTML}{94A3B8}
+\lstdefinestyle{pycode}{
+  language=Python,
+  backgroundcolor=\color{codebg},
+  basicstyle=\ttfamily\scriptsize,
+  keywordstyle=\color{codekey}\bfseries,
+  commentstyle=\color{codecom}\itshape,
+  stringstyle=\color{codestr},
+  numbers=left,
+  numberstyle=\tiny\color{codeline},
+  numbersep=8pt,
+  frame=single,
+  rulecolor=\color{black!20},
+  framesep=4pt,
+  breaklines=true,
+  breakatwhitespace=false,
+  breakindent=0pt,
+  postbreak=\mbox{\textcolor{red}{$\hookrightarrow$}\space},
+  columns=fullflexible,
+  keepspaces=true,
+  showstringspaces=false,
+  tabsize=2,
+  captionpos=b,
+  xleftmargin=1em,
+  xrightmargin=0.3em,
+  extendedchars=true,
+  literate={—}{{-{}-}}1 {→}{{$\to$}}1 {…}{{\ldots}}1
+}
+\lstset{style=pycode}
+
+% ─── Bibliography ────────────────────────────────────────────────────────
+\usepackage[numbers,sort&compress,square]{natbib}
+
+% ─── TOC styling ─────────────────────────────────────────────────────────
+\usepackage{tocloft}
+\renewcommand{\cftchapfont}{\bfseries}
+\renewcommand{\cftchappagefont}{\bfseries}
+
+% ─── Convenience macros ──────────────────────────────────────────────────
+\newcommand{\figref}[1]{Figure~\ref{#1}}
+\newcommand{\tabref}[1]{Table~\ref{#1}}
+\newcommand{\eqnref}[1]{Eq.~\eqref{#1}}
+\newcommand{\secref}[1]{Section~\ref{#1}}
+\newcommand{\STSAR}{ST-SARFormer}

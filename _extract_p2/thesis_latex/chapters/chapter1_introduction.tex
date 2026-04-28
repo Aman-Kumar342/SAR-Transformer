@@ -1,0 +1,52 @@
+\chapter{Introduction}
+\label{chap:intro}
+
+\section{Overview}
+\label{sec:intro:overview}
+
+The rapid pace of global urbanisation, coupled with the increasing frequency of climate-induced disasters, has made the continuous monitoring of city infrastructure more critical than ever. Urban planners and emergency responders rely heavily on remote sensing technologies to track how land use changes over time, observe new construction, and assess damage after events such as floods or earthquakes. Traditionally, optical satellite imagery has been the go-to tool for these tasks. Optical sensors, however, have a fatal flaw: they are blind at night and ineffective under heavy cloud cover, monsoons, or smoke. These are precisely the conditions under which disaster monitoring is needed most.
+
+The Synthetic Aperture Radar (SAR) presents an excellent alternative. Due to the use of microwaves by SAR, the signals are not affected by clouds, rain, or even night time and hence provide continuous earth observation capabilities. Despite this enormous potential, SAR image analysis presents formidable challenges. For one, the images are distorted by multiplicative noise known as speckle, and the various scattering effects of the urban objects necessitate the use of sophisticated models. Although deep learning has made progress in addressing these analytical problems, a new problem has surfaced: \emph{deployment}. Current state-of-the-art neural networks are too large and demanding in terms of computation to be deployed in the field.
+
+\section{Motivation}
+\label{sec:intro:motivation}
+
+The primary motivation for this project is the disconnect between current deep-learning research and on-the-ground engineering needs. Currently, if an urban-planning department or a disaster-response team wants to use deep learning for SAR change detection, they must rely on massive, cloud-based models. A typical ensemble needed to track multiple change types (new buildings, demolitions, vegetation loss, road shifts) can easily exceed 220\,MB in size.
+
+When a natural disaster strikes, internet connectivity is often the first piece of infrastructure to fail. First responders and field engineers using drones or handheld tablets cannot afford the latency of streaming high-resolution radar data to a remote cloud server. They require real-time, edge-deployable solutions. There is therefore an urgent need to bridge this gap by creating a highly compressed, efficient, yet highly accurate change-detection system that brings the analytical power of multi-temporal SAR directly to edge hardware.
+
+\section{Problem Statement}
+\label{sec:intro:problem}
+
+Modern high-precision architectures (generally dense ResNet or U-Net ensembles) exhibit an abundance of parameters and are constrained by CPU-dependent pre-processing, leading to inference problems that prevent real-time processing. This is further complicated by the use of Transformer temporal models, whose quadratic computational costs for attention mechanisms make multi-stage tracking of urban change within extensive SAR sequences unattainable using embedded GPUs. This is thus marked by a notable lack of lightweight systems optimised for hardware, which can rapidly perform multi-class change detection on SAR data and convert results into urban resilience measures.
+
+\section{Project Objectives}
+\label{sec:intro:objectives}
+
+To resolve the issues discussed above, the proposed project will concentrate on the following key aims:
+
+\begin{enumerate}
+  \item Create a GPU-based and PyTorch-compatible \emph{Log-Yeo-Johnson} preprocessing module to remove CPU constraints and stabilise the skewed distributions of raw SAR data.
+  \item Design and develop a spatiotemporal fusion \emph{ConvLSTM} model, which will enable the representation of urban change through time, avoiding the quadratic memory requirement of vision transformers.
+  \item Implement a \emph{Dynamic Mixture-of-Experts (MoE)} model that distils four heavy task-specific teacher models into one lightweight student model, \STSAR{}.
+  \item Convert the fast-change map output of the latter into useful quantitative indices for Urban Growth, Infrastructure Stability, Recovery, and Volatility.
+\end{enumerate}
+
+\section{Scope of the Project}
+\label{sec:intro:scope}
+
+This research is entirely restricted to the investigation of multi-temporal SAR satellite images (the SpaceNet6 Capella X-band satellite image set covering Rotterdam, using supplementary Sentinel-1 images for the purposes of understanding sequence dynamics) within the context of urban settings. There is no consideration for optical satellite imagery in this research to maintain all-weather capabilities. Within the context of edge computing limitations, the architecture of the project will focus on model compression in order to limit the parameter footprint to less than 40\,MB and the inference time to milliseconds. Urban transformation classes include building construction, demolition, changes in vegetation, and road networks.
+
+\section{Organisation of the Report}
+\label{sec:intro:organisation}
+
+In order to present the research and development process in a logical manner, this report is divided into six chapters. Each chapter takes the reader through the process, starting from the conception stage to finally evaluating the outcomes.
+
+\begin{itemize}
+  \item \textbf{Chapter~\ref{chap:intro}: Introduction.} Sets out the challenge of change detection in SAR images, explains the motivation behind it, formulates the problem statement, and sets out the goals.
+  \item \textbf{Chapter~\ref{chap:lit}: Literature Survey.} Examines prior research in academia and industry. Examines past approaches to change detection, deep learning with SAR images, optimisation for edge devices, and urban resilience systems.
+  \item \textbf{Chapter~\ref{chap:design}: System Analysis and Design.} Emphasis is laid on the design of the system framework itself. Provides a comprehensive review of requirements (both software and hardware), and details the system architecture along with modularity.
+  \item \textbf{Chapter~\ref{chap:method}: Methodology and Implementation.} Main technical section of this paper. Describes the dataset used, the pre-processing methods used, and details the mathematical and architectural phases in the fusion and distillation method.
+  \item \textbf{Chapter~\ref{chap:results}: Results and Performance Evaluation.} Tests the efficacy of the system designed by providing an analysis of the accuracy, precision, recall, F1 score, and IoU, using confusion matrices and graphs.
+  \item \textbf{Chapter~\ref{chap:conclusion}: Conclusion and Future Work.} Concludes the main points raised throughout the paper and outlines potential future directions for further work.
+\end{itemize}

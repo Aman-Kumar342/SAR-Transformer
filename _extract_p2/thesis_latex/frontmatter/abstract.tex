@@ -1,0 +1,14 @@
+\chapter*{ABSTRACT}
+\addcontentsline{toc}{chapter}{Abstract}
+\thispagestyle{empty}
+
+Rapid urban expansion and the increasing frequency of climate-related disasters demand continuous, reliable monitoring of city infrastructure. While optical remote sensing depends on weather and daylight, Synthetic Aperture Radar (SAR) provides 24/7, all-weather coverage. Applying deep learning to SAR for urban change detection is, however, notoriously difficult: the data are corrupted by complex multiplicative speckle noise, and the most accurate models are far too large for real-time edge deployment on field tablets, drones, or NVIDIA Jetson modules used by first responders.
+
+To overcome these limitations, this project introduces \textbf{ST-SARFormer}, an efficient, edge-deployable knowledge-distillation framework tailored for multi-temporal SAR imagery. We first address the inherent skew of SAR data by developing a PyTorch-native, GPU-accelerated \emph{Log-Yeo-Johnson} preprocessing module that stabilises the right-skewed pixel distribution entirely on-device, eliminating the CPU bottlenecks typical of SAR pipelines. To track how urban areas evolve over time we deliberately bypass memory-heavy transformers in favour of a \emph{ConvLSTM} temporal-fusion encoder, which models spatio-temporal evolution at linear complexity while preserving the 2-D spatial topology of the underlying scene.
+
+With soft attention routing, the student network is able to learn what expert needs to be trusted for each input, allowing the implementation of multi-class urban change detection using complex data without having the burden of computing each expert. The experiments conducted with the SpaceNet6 SAR dataset (Capella X-band, Rotterdam) show significant improvements in terms of deployment efficiency. \textbf{ST-SARFormer} is capable of reducing the model size by \textbf{6.6$\times$} (compressing a 224\,MB teacher ensemble into a 34\,MB student) and making the inference time only \textbf{26\,ms} per frame on NVIDIA Jetson Xavier NX. In spite of that, the student model is able to obtain an F1 score of \textbf{0.945} and mIoU of \textbf{0.892}, achieving \textbf{97.9\,\%} of the teacher ensemble's F1 score (0.945 vs.\ 0.965). But not only quantitative measurements are improved: the change maps created during the process of knowledge distillation allow us to produce four resilience-related indices directly linked to urban sustainability: Urban Growth Rate, Infrastructure Stability Index, Recovery Index, and Urban Volatility Score.
+
+\vspace{0.4cm}
+\noindent\textbf{Keywords:} Synthetic Aperture Radar (SAR), Change Detection, Knowledge Distillation, Edge Computing, ConvLSTM, Urban Resilience, Mixture-of-Experts.
+
+\clearpage

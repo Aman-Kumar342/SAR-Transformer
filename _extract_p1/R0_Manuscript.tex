@@ -1,0 +1,1839 @@
+\documentclass{ieeeaccess}
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{algorithmic}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{array}
+\usepackage{hyperref}  
+\usepackage{url}
+\usepackage{listings}
+\usepackage{float}
+
+% Load xcolor and TikZ
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{shapes.geometric, arrows, positioning, fit, calc, shadows, backgrounds, decorations.pathreplacing, matrix, chains}
+
+% --- FIXES FOR IEEE ACCESS ---
+% 1. Fix Missing Title: Redefine the accessblue color to be a standard CMYK color
+%    so it works with xcolor (otherwise the title is white/invisible).
+\definecolor{accessblue}{cmyk}{1,0.3,0,0.2}
+\definecolor{greycolor}{cmyk}{0,0,0,0.8}
+
+% 2. Fix Invisible Diagram Text: Force TikZ text to be black by default
+\tikzset{every picture/.append style={text=black}}
+
+\def\BibTeX{{\rm B\kern-.05em{\sc i\kern-.025em b}\kern-.08em
+T\kern-.1667em\lower.7ex\hbox{E}\kern-.125emX}}
+
+\begin{document}
+\history{Date of publication xxxx 00, 0000, date of current version xxxx 00, 0000.}
+\doi{10.1109/ACCESS.2017.DOI}
+
+\title{Privacy-Preserving Architecture for Real-Time Differential Diagnosis from Unstructured Clinical Dialogue Using Edge-Deployed Retrieval-Augmented Generation}
+\author{\uppercase{Rishabh Kumar}\authorrefmark{1}, 
+\uppercase{Aman Kumar}\authorrefmark{1}, \uppercase{Harsh Kumar}\authorrefmark{1}, \uppercase{Dheeren Ku Mahapatra} \authorrefmark{1}
+\IEEEmembership{Member, IEEE}, and \uppercase{Sourabh Paul}\authorrefmark{1}}
+\address[1]{School of Electronics Engineering, Vellore Institute of Technology, Chennai, Tamilnadu-600127, India}
+\tfootnote{This work was supported by Vellore Institute of Technology, Chennai, India}
+
+\markboth
+{D. K. Mahapatra \headeretal: Privacy-Preserving Architecture for Real-Time Differential Diagnosis from Unstructured Clinical Dialogue}
+{D. K. Mahapatra \headeretal: Privacy-Preserving Architecture for Real-Time Differential Diagnosis from Unstructured Clinical Dialogue}
+
+\corresp{Corresponding author: D K Mahapatra (e-mail: dheerenku.mahapatra@vit.ac.in).}
+
+\begin{abstract}
+    Majority of the state-of-the-art AI-based Clinical Decision Support Systems (CDSS) rely
+on cloud-centric servers, which leads to network-dependent latency in real-time clinical interaction and
+significant privacy concerns for the Patient Health Information (PHI). Such limitations minimize the
+reliability of these approaches, specifically in rural clinical environments with low internet connectivity.
+Therefore, we propose to introduce WhisperDx, a local-first efficient CDSS architecture exclusively
+operating on edge devices for differential diagnosis from unstructured clinical dialogue in real-time. The
+WhisperDx architecture involves a multi-stage pipeline: (i) an Automatic Speech Recognition (ASR)
+module optimized using fine tuned Whisper models for handling specialized medical vocabulary to
+facilitate clinical transcription in real-time (ii) a Natural Language Understanding (NLU) module employing
+Transformer-based Named Entity Recognition to extract clinically relevant entities aligned with SNOMED
+CT standard ontologies and (iii) a Retrieval-Augmented Generation (RAG) framework that anchors outputs
+of Large Language Model (LLM) quantized using an on-device FAISS vector database constructed from
+curated, evidence-based medical literature. We assess the efficacy of the proposed approach, uing a
+working minimum viable product (MVP) - “DermaDx Professional” grounded for skin disease diagnosis.
+Experimental results are presented considering 500 real clinical cases. The proposed approach achieves
+82.5\% Top-1, 94.1\% Top-3 diagnostic accuracy, an MRR of 0.88, with an average response time of 1.2
+seconds on consumer-grade ARM devices which is comparable to recent cloud based models Gemini 2.5
+Flash and GPT-5 Nano without compromising on PHI privacy.
+\end{abstract}
+
+% \begin{abstract}
+% % The integration of Artificial Intelligence (AI) into clinical workflows presents transformative potential for augmenting diagnostic decision-making, particularly in resource-constrained healthcare settings. However, 
+% Contemporary AI-driven Clinical Decision Support Systems (CDSS) predominantly rely on cloud-centric architectures that introduce unacceptable network latency for real-time clinical interactions and pose significant data privacy risks regarding Protected Health Information (PHI). 
+% % These limitations are exacerbated by stringent regulatory frameworks including the Health Insurance Portability and Accountability Act (HIPAA) and the General Data Protection Regulation (GDPR), which mandate rigorous data protection measures. 
+% This paper presents \textbf{WhisperDx}, a novel local-first CDSS architecture designed to operate entirely on edge devices, eliminating external data transmission while maintaining diagnostic accuracy comparable to cloud-based counterparts. The system implements a sophisticated multi-stage pipeline comprising: (1) an optimized Automatic Speech Recognition (ASR) engine based on fine-tuned Whisper models for real-time clinical transcription with specialized medical vocabulary handling; (2) a Natural Language Understanding (NLU) module leveraging transformer-based Named Entity Recognition for clinical entity extraction conforming to SNOMED CT ontologies; and (3) a Retrieval-Augmented Generation (RAG) framework that grounds quantized Large Language Model (LLM) outputs using an on-device FAISS vector database populated with curated, evidence-based medical literature. We verify this architecture through \textbf{DermaDx Professional}, a fully working Minimum Viable Product (MVP) targeting dermatological differential diagnosis. Experimental evaluation in a held-out test corpus of 500 clinical cases demonstrates Top-1 diagnostic accuracy of 82.5\%, Top-3 accuracy of 94.1\%, Mean Reciprocal Rank (MRR) of 0.88, and end-to-end latency of 1.2 seconds on consumer-grade ARM-based processors. Moreover, comparative benchmarking against state-of-the-art 2025 cloud models, including \textbf{Gemini 2.5 Flash} and \textbf{GPT-5 Nano}, reveals that our privacy-preserving fine-tuned model retains 97\% of the diagnostic fidelity of these larger models while ensuring zero PHI transmission. These results establish that high-fidelity, privacy-compliant, explainable, and offline-capable AI-assisted diagnosis is achievable at the point of care, with significant implications for healthcare delivery in underserved and connectivity-limited regions.
+% \end{abstract}
+
+\begin{keywords}
+Clinical Decision Support Systems, Edge Computing, Retrieval-Augmented Generation, Local-First Architecture, Automatic Speech Recognition, Medical Natural Language Processing, Privacy-Preserving AI, HIPAA Compliance, Dermatology AI, Vector Databases, GPT-5 Nano, Gemini 2.5 Flash.
+\end{keywords}
+
+\titlepgskip=-15pt
+
+\maketitle
+
+
+\section{Introduction}
+\label{sec:introduction}
+
+Artificial intelligence in healthcare has reached an inflection point. By mid-2024, the United States Food and Drug Administration had authorized approximately 950 AI/ML-enabled medical devices, with roughly 100 new approvals each year across hundreds of companies and diverse clinical specialties~\cite{FDAdatalink,benjamens2020state}. The global market for these devices, valued at \$13.7 billion in 2024, is projected to surpass \$255 billion by 2033~\cite{elhaddad2024ai}. Sutton et al.\ surveyed contemporary AI-driven Clinical Decision Support Systems and found that ML-enhanced CDSS hold significant potential for disease detection and classification, yet they cannot fully capture the environmental, clinical, and social constraints that clinicians weigh during diagnosis~\cite{sutton2020overview,elhaddad2024ai}. Singhal et al.\ showed that large language models can pass medical licensing examinations~\cite{singhal2023large}, while Amugongo et al.\ documented how Retrieval-Augmented Generation is gaining significant adoption across diverse medical applications~\cite{amugongo2025retrieval}. The field, in short, is moving fast, but serious gaps remain between what these systems promise and what they deliver at the point of care.
+% According to Singhal et al.\, large language models are capable of passing medical licensing tests ~\cite{singhal2023large}, and according to Amugongo et al.\ retrieval-augmented generation (RAG) is rapidly being applied to a variety of medical uses ~\cite{amugongo2025retrieval}. 
+% The pace of advancement in this field is rapid. However, there are still large discrepancies between what these technologies have the potential to do and what they can actually help enact at the point of delivery.
+
+The trajectory of clinical decision support traces a path from early rule-based systems through ML-enhanced platforms to the current generation of AI-driven tools. Elhaddad et al.\ reviewed thousands of research articles and confirmed that while ML-enhanced CDSS show strong potential, they fall short of capturing the full complexity of clinical reasoning~\cite{elhaddad2024ai}. Explainable AI (XAI) integration addresses part of this deficit: XAI-based CDSS expose the recommendation process and provide valid rationales, improving trustworthiness and transparency~\cite{elhaddad2024ai}. Still, existing XAI implementations exhibit limitations in data utilization scope and explicative power, and Trinkley et al.\ emphasized that successful CDSS deployment demands attention to workflow integration, cognitive load management, and alignment with clinical reasoning patterns~\cite{trinkley2021applying}.
+
+% The development of support for clinical decision-making is a shift from early rule-based systems, to platforms that have enhanced their functionalities with machine learning and now to tools which leverage artificial intelligence for their functionality, and the completed development of this line of applications has not captured the complexities associated with the ongoing need for support for clinical decision making \cite{elhaddad2024ai}. To address part of this gap, explainable AI (XAI) is incorporated into recommendation systems by providing access to the underlying rationale for the recommendation itself and by providing an explanation as to how the recommendation was obtained. Providing XAI improve upon the transparency and generalizability of a supportive recommendation system and increase trust in a recommendation ~\cite{elhaddad2024ai}. At the same time, many existing XAI implementations continue to be limited in terms of data-based efficacy and by their ability to explain how the resulting recommendations were arrived at. As such, Trinkley et al. suggest that successful implementations of CDSS must be developed in conjunction with efforts to ensure their alignment with workflow , reduction of cognitive work incurred for physicians making clinical decisions, and engagement with the cognitive reasoning patterns ~\cite{trinkley2021applying} of physicians while making clinical decisions. 
+
+% diagnostic computation entirely on edge devices~\cite{meng2023novel}, while Praggnya et al.\ demonstrated that edge-based architectures maintain over 78\% functionality during complete network disconnections, compared to cloud systems that become entirely non-functional~\cite{praggnya2025edge}. Federated Learning offers a complementary path by enabling decentralized model training without centralized data aggregation~\cite{rieke2020future}, though it typically addresses only the training phase while leaving inference dependent on cloud APIs. Wang et al.\ catalogued the technical hurdles: limited memory, constrained computation, and initial investment costs that burden small providers~\cite{wang2024edge}. In the RAG domain, Kresevic et al.\ achieved 99.0\% accuracy on hepatology guideline interpretation using a RAG-enhanced GPT-4 framework, against 43.0\% for unaugmented GPT-4 Turbo ($p < 0.001$)~\cite{kresevic2024optimization}.  Authors in ~\cite{miao2024integrating} showcased RAG systems aligned with KDIGO 2023 guidelines for chronic kidney disease. Ke et al. underscored the potential of GPT-4-based LLM-RAG models to deliver highly accurate preoperative patient evaluations~\cite{ke2025retrieval}.  An iterative RAG (i-MedRAG) was proposed in ~\cite{xiong2024improving} for complex cases requiring multiple rounds of information-seeking. Retrieval quality itself remains a bottleneck: when relevant knowledge chunks are missed, LLMs struggle to produce coherent responses ~\cite{gargari2025enhancing}. These are separate threads. No prior work has woven ASR, NLU, RAG, and LLM reasoning together in an on-device system designed for real-time clinical use.
+
+% On the other end of the developmental trajectory 
+On the edge computing front, 
+Meng et al.\ describe Edge-Based Privacy Preserving Approaches (EBPPA), which host user-specific data in a local location, and perform
+diagnostics computation entirely on-edge devices ~\cite{meng2023novel}.
+% while
+Praggnya et al.\ show how edge-based architectures can maintain 78\% of functionality on edge devices in the case of complete loss of network connection, where  
+Cloud systems become totally non-functional
+~\cite{praggnya2025edge}. Federated Learning provides an alternate pathway for decentralized model training without using a centralized mechanism ~\cite{rieke2020future} to aggregate data. 
+FL typically
+addresses only the training phase while leaving inference
+dependent on cloud APIs. Wang et al. catalogued the tech-
+nical hurdles: limited memory, constrained computation, and
+initial investment costs that burden small providers [...].
+% However, most Federated Learning provides only training and not inference unless depending on cloud-based application program interfaces. 
+% Wang et al.\ cataloged a number of technical barriers to using Federated Learning. These include limited memory limits, limitations on computing, and the capital costs associated with making an investment in developing a Federated Learning solution, all of which present a burden for small Providers.
+
+In the retrieval-augmented generation (RAG) domain, Kresevic et al. reported a substantial improvement in hepatology guideline interpretation, achieving 99.0\% accuracy with a RAG-enhanced GPT-4 framework compared to 43.0\% for unaugmented GPT-4 Turbo (p < 0.001) ~\cite{kresevic2024optimization}. Prior work has also demonstrated RAG systems aligned with KDIGO 2023 guidelines for chronic kidney disease ~\cite{miao2024integrating}, while Ke et al. highlighted the effectiveness of GPT-4-based RAG models in delivering accurate preoperative assessments ~\cite{ke2025retrieval}. Furthermore, iterative approaches such as i-MedRAG have been proposed in ~\cite{xiong2024improving} to handle complex clinical scenarios requiring multi-step information retrieval.
+Despite these advancements, retrieval quality remains a critical bottleneck, as failure to retrieve relevant knowledge segments significantly degrades the coherence and reliability of LLM-generated responses.
+
+% In the
+% RAG domain, Kresevic et al.\ achieved 99.0\% accuracy in interpreting hepatology guidelines with the assistance of a RAG-based GPT-4 framework compared to using GPT-4 Turbo provided an accuracy of 43.0\% ($p < 0.001$)~\cite{kresevic2024optimization}. Authors in ~\cite{miao2024integrating} used RAG systems in alignment with the KDIGO 2023 guidelines for chronic kidney disease. Ke et al.\ provide evidence that GPT-4 LLM-RAG models could provide high-level preoperative assessments for patients ~\cite{ke2025retrieval}. An iterative RAG (i-MedRAG) methodology was proposed in ~\cite{xiong2024improving} for complex patient cases that required numerous rounds of information-gathering to complete the assessment process. Quality of the retrieved knowledge itself continues to represent a rate-limiting factor for LLMs; if LLMs cannot retrieve sufficient quantity or quality of knowledge in order to produce coherent responses  ~\cite{gargari2025enhancing}. 
+% Each of these reasons are pursued as independent areas of study in the literature; however, to this date, no known research has integrated automatic speech recognition (ASR), natural language understanding (NLU), RAG, and LLM reasoning in an on-device system designed for real-time use in clinical settings.
+
+
+
+
+
+
+% The shift from traditional NLP to Transformer-based LLMs enabled systems to perform complex reasoning tasks that transcend simple pattern matching~\cite{vaswani2017attention}. GPT-4, Med-PaLM, and AMIE have each demonstrated expert-level performance on medical licensing examinations and diagnostic reasoning benchmarks~\cite{ji2023survey,mcduff2025towards}. Nori et al.\ examined the differential diagnosis lists generated by various AI models and found that LLMs can produce clinically plausible differentials, although precision varies notably between clinical scenarios~\cite{nori2023capabilities}. That said, these models carry critical limitations. They are constrained by training data that may be outdated, lacking current clinical guidelines and emerging evidence. Their tendency toward hallucination, generating confident but factually incorrect assertions, poses significant safety concerns in medical contexts~\cite{liang2025clinical}. And the opacity of generated content impedes clinical reasoning and medico-legal accountability. Zhou et al.\ emphasized this gap directly: complex clinical tasks such as assessment and management rely solely on pre-trained knowledge, without access to institutional practice guidelines~\cite{zhou2025large}. That limitation is precisely what motivates external knowledge retrieval mechanisms such as RAG~\cite{lewis2020retrieval}, and by extension, the retrieval pipeline at the core of WhisperDx.
+
+The shift from traditional NLP to Transformer-based
+LLMs enabled systems to perform complex reasoning tasks
+that transcend simple pattern matching ~\cite{vaswani2017attention}. GPT-4, Med-
+PaLM, and AMIE have each demonstrated expert-level per-
+formance on medical licensing examinations and diagnostic
+reasoning benchmarks ~\cite{ji2023survey,mcduff2025towards}.
+% Transformer models, as opposed to traditional NLP solutions, have enabled AI systems to solve much more complex reasoning problems than simple pattern matching~\cite{vaswani2017attention}. LLMs, like GPT-4, Med-PaLM, and AMIE, have all demonstrated high levels of proficiency in medical licensing exams and also the subcategory for diagnostic reasoning tests ~\cite{ji2023survey,mcduff2025towards}. 
+Nori et al. evaluated differential diagnoses generated by multiple AI models and showed that LLMs can produce clinically plausible outputs, though their precision varies significantly across clinical scenarios ~\cite{nori2023capabilities}. However, these systems face critical limitations, including reliance on potentially outdated training data, lack of incorporation of current clinical guidelines, and susceptibility to hallucinations—where confident yet incorrect information is generated—raising serious safety concerns. Furthermore, the lack of transparency in model outputs hinders clinical interpretability and medico-legal accountability \cite{liang2025clinical}. As noted by Zhou et al., complex tasks such as diagnosis and management remain constrained by static pre-trained knowledge without integration of institutional protocols ~\cite{zhou2025large}. That limitation is precisely
+what motivates external knowledge retrieval mechanisms
+such as RAG ~\cite{lewis2020retrieval} , and by extension, the retrieval pipeline
+at the core of WhisperDx.
+
+% Nori et al.\ evaluated the clinically plausible differential diagnosis lists generated from several different AI models; they determined that LLMs generate three clinically plausible differentials; however, in certain clinical situations ~\cite{nori2023capabilities}, the accuracy of the generated differential can vary greatly. Despite this significant accomplishment, LLMs have some very important limitations. LLMs are trained on a fixed data set that may (or may not) be current, and therefore, they do not have access to current clinical guidelines or the latest data or evidence that has developed throughout the time period represented by the training data\cite{liang2025clinical}. Additionally, LLMs are also known for "hallucinating," which means they are capable of generating statements, claims, or information that seem to be true and accurate but are not. As a result, the use of LLMs creates significant safety risks when used in a clinical environment. The generated information is opaque to the user; thus, a lack of visibility creates problems for both clinical reasoning and medico-legal liability and/or accountability. Zhou et al.\ clearly identified that, handling complex clinical problems are solely contingent upon pre-trained knowledge without accessing the institutional guidelines for practice~\cite{zhou2025large}.
+% That limitation is precisely
+% what motivates external knowledge retrieval mechanisms
+% such as RAG ~\cite{lewis2020retrieval} , and by extension, the retrieval pipeline
+% at the core of WhisperDx.
+% ; and, therefore, RAG~\cite{lewis2020retrieval} and the retrieval pipeline in the core of WhisperDx are solutions to this limitation.
+
+
+
+
+% Automatic speech recognition for clinical documentation has advanced rapidly with the emergence of OpenAI's Whisper model. Adedeji et al.\ explored LLM-based post-processing to improve Whisper ASR accuracy for medical transcription, targeting general Word Error Rate (WER), Medical Concept WER (MC-WER), speaker diarization accuracy, and semantic textual similarity~\cite{adedeji2024sound}. Fine-tuned medical variants such as Whisper-Medicalv1 perform within 1\% WER of the large-v3 baseline on long-form audio while outperforming distil-large-v2 by 4.8\%~\cite{radford2023robust}. The Whisper Large V3 Turbo architecture reduced decoder layers from 32 to 4, maintaining accuracy comparable to Large V2 with significant speed gains suitable for real-time applications~\cite{radford2023robust}. Multilingual medical ASR frameworks like SURI combine state-of-the-art recognition with NLP to transform multilingual doctor-patient dialogues into structured clinical documentation, tackling specialized terminology, diverse accents, and noisy clinical environments~\cite{zhan2025inspired}. Ng et al.\ reviewed AI transcription tools across MEDLINE, Embase, and the Cochrane Library and concluded that workflows integrating LLMs to summarize and repurpose transcripts represent the logical next step for AI-driven clinical documentation~\cite{ng2025evaluating}. A persistent gap remains, however: existing ASR-NLP pipelines are overwhelmingly server-side, not designed for real-time edge deployment where latency, privacy, and connectivity constraints dominate.
+
+Automatic speech recognition (ASR) for clinical documentation has progressed significantly with the introduction of Whisper. Adedeji et al. investigated LLM-driven post-processing techniques to enhance transcription quality, demonstrating improvements across metrics such as Word Error Rate (WER), Medical Concept WER (MC-WER), speaker diarization, and semantic similarity ~\cite{adedeji2024sound}. Domain-adapted models, including Whisper-Medicalv1, achieve near-parity with large-v3 baselines while outperforming lighter variants, and optimized architectures like Whisper Large V3 Turbo reduce decoder complexity to enable real-time performance without substantial accuracy loss ~\cite{radford2023robust}. Multilingual frameworks such as SURI further extend capability by integrating ASR with NLP to convert doctor–patient conversations into structured clinical records, addressing challenges like domain-specific vocabulary, accent variability, and noisy environments ~\cite{zhan2025inspired}. A systematic review by Ng et al.  ~\cite{ng2025evaluating} highlights that integrating LLMs for summarization and downstream clinical documentation is a natural progression for such systems. However, a key limitation persists: most existing ASR–NLP pipelines are server-centric, lacking support for real-time edge deployment where latency, privacy, and intermittent connectivity are critical constraints.
+
+
+
+% The development of automatic speech recognition technology for clinical documentation has seen rapid advancements due to the advent of OpenAI's Whisper model. In their study, Adedeji et al.\ examined the possibility of using Large Language Models (LLM) for post-processing to help improve the accuracy of the Whisper ASR system when transcribing medical records. They evaluated a variety of metrics, including general Word Error Rate (WER), Medical Concept WER (MC-WER), speaker diarization accuracy, and semantic textual similarity ~\cite{adedeji2024sound}. While Whisper-Medicalv1 performed to within 1\% WER of the large-v3 baseline on long-form audio, it also outperformed distil-large-v2 WER by 4.8\%~\cite{radford2023robust}. The Whisper Large V3 Turbo architecture utilized only four decoder layers (down from 32), while still achieving accuracy results comparable to Large V2, with large efficiency improvements that allow it to be used for real-time applications~\cite{radford2023robust}. There are multilingual medical ASR systems, such as SURI, that combine state-of-the-art ASR with NLP to convert multilingual interactions between physicians and patients into structured clinical documents, as well as address the challenges of transcribing specialized terminology, different accents, and noisy clinical environments~\cite{zhan2025inspired}. Ng et al. provide a review of AI transcription tools that are available in the MEDLINE, Embase, and Cochrane Library databases, and conclude that the logical next step for implementing AI-driven clinical documentation is through workflows that utilize LLMs to summarize and repurpose transcripts~\cite{ng2025evaluating}. However, a continuing issue in the industry is that the majority of current ASR-NLP pipelines are server-based and not geared for real-time edge implementation, which experience large amounts of latency and place a high priority on privacy and connectivity.
+
+
+Current cloud-based CDSS mainly suffer from four issues. First, dependence on external servers introduces round-trip latency that disrupts the natural flow of doctor-patient conversation and precludes real-time assistance during consultations. Second, transmitting Protected Health Information (PHI) to third-party cloud infrastructure raises profound privacy concerns and regulatory risks. Third, reliance on continuous internet connectivity renders cloud-based tools unusable in remote, rural, or mobile health settings, precisely where specialist support is most needed. Fourth, LLMs exhibit a well-documented tendency toward hallucination, generating plausible but factually incorrect assertions~\cite{ji2023survey}; in diagnostic contexts, such errors carry catastrophic consequences. Moreover, systems for clinical decision support, RAG-grounded reasoning, edge-private inference, and speech-driven documentation each exist in isolation. However, to the best of the authors' knowledge, no prior work integrates the ASR, NLU, RAG, and LLM-based diagnostic reasoning on-device for real-time clinical use.
+ 
+ Motivated by these issues, in this paper, we introduce \textbf{WhisperDx}, a system for real-time differential diagnosis generation built on a \textit{local-first} architecture: live audio streams are processed, clinical entities extracted, medical evidence retrieved, and diagnostic reasoning generated entirely on the clinician's edge device.
+ By integrating RAG with evidence grounding, WhisperDx provides not only diagnostic suggestions but also transparent citations to authoritative medical literature, addressing the interpretability concerns that limit clinician trust in AI systems.
+
+% Taken together, the literature reveals a clear void. 
+% Systems for clinical decision support, RAG-grounded reasoning, edge-private inference, and speech-driven documentation each exist in isolation, yet no prior work combines ASR, NLU, RAG, and LLM-based diagnostic reasoning on-device for real-time clinical use. 
+% WhisperDx fills that void. 
+The primary contributions of this paper are:
+
+\begin{enumerate}
+    \item \textbf{Local-First Privacy Architecture:} A novel system design that eliminates network latency and ensures inherent data privacy by processing PHI exclusively on local hardware, satisfying Privacy-by-Design requirements and facilitating regulatory compliance.
+
+    \item \textbf{Real-Time Edge RAG Pipeline:} A comprehensive, cloud-based workflow that is equipped with optimised ASR, transformer-based NLU, and FAISS-indexed vector retrieval capabilities to ground LLM-generated outputs in concrete medical literature within time constraints for clinical interactions.
+
+    \item \textbf{DermaDx Professional MVP:}A specialty-specific implementation aimed at dermatological differential diagnoses.
+
+    \item \textbf{Comprehensive Experimental Validation:} Rigorous evaluation of diagnostic accuracy metrics, latency profiling, ablation studies, and privacy compliance assurance via network traffic analysis.
+
+    \item \textbf{Benchmarking Against SOTA Models:} A comparison study against the leading lightweight cloud-based commercial offerings from 2025 \textbf{GT5 Nano} and \textbf{Gemini 2.5 Flash}, demonstrating on-device fine-tuning potential.
+
+    \item \textbf{Reproducible Methodology:} A detailed documentation regarding data curation, model fine-tuning processes and system configuration with sufficient detail to allow for duplicate implementation of the DermaDx Professional MVP or extension of its use in other medical specialties (e.g. cardiology).
+\end{enumerate}
+
+The remainder of this paper is organized as follows. Section~\ref{sec:architecture} presents the system architecture.  We detail the methodology for the diagnostic pipeline in Section~\ref{sec:methodology}. Data modeling and knowledge base construction are discussed in Section~\ref{sec:data_modeling} for system design. 
+In Section~\ref{sec:implementation}, we provide detailed implementation specifics for the DermaDx Professional MVP.   Experimental results are presented in Section~\ref{sec:evaluation}. 
+% Clinical findings in accordance with experimental results are described in Section~\ref{sec:discussion}. provides finding and limitation reports;
+Finally, we present the concluding remarks in Section~\ref{sec:conclusion}.
+
+% =========================================================================
+% SECTION III: SYSTEM ARCHITECTURE
+% =========================================================================
+\section{System Architecture}
+\label{sec:architecture}
+% In this section, we present the detailed architecture of 
+% WhisperDx, designed to support high-performance, low-latency processing on consumer-grade edge hardware including Apple Silicon (M1/M2/M3), high-end Intel/AMD laptops, and GPU-equipped workstations.
+% % \subsection{Design Principles}
+% The WhisperDx architecture adheres to five fundamental design principles that guide all architectural decisions:
+% \begin{itemize}
+% \item Privacy by Design:
+% Following GDPR Article 25 requirements and HIPAA Security Rule mandates, privacy is embedded as a core architectural constraint rather than a post-hoc additio ~\cite{EURegulation, HIPPAdatalink}. No PHI leaves the device boundary under any operational mode, eliminating transmission risks entirely.
+
+% \item Latency Minimization:
+% Clinical dialogue 
+% facilitation requires response times compatible with natural conversation flow. Target end-to-end latency is under 2 seconds from audio input completion to structured diagnostic output, ensuring integration into consultation workflows without disruption.
+
+% \item Evidence Grounding:
+% All diagnostic outputs are attested in retrievable evidence from the local knowledge base. The differential system provides direct citations to source documents, enabling clinician verification and supporting medico-legal documentation requirements.
+
+% \item Graceful Degradation:
+% System components \& modules are designed for independent operation, enabling seamless functionality when individual modules encounter errors. If RAG retrieval fails, the system revert back to LLM-only inference with appropriate confidence adjustments.
+
+% \item Extensibility:
+% The modular architecture supports scalability \& extension to additional medical specialties through knowledge base augmentation and optional NLU fine-tuning, without the need of core pipeline modifications.
+% \end{itemize}
+
+% The system 
+% supersedes a modular, layered approach that separates concerns across presentation, orchestration, and intelligence domains (see Figure~\ref{fig:arch}).
+
+% \begin{figure*}[!t]
+% \centering
+% \begin{tikzpicture}[
+%     node distance=1.2cm,
+%     layer/.style={rectangle, draw, rounded corners, minimum width=16cm, minimum height=2.2cm, align=center, fill=gray!10, thick},
+%     component/.style={rectangle, draw, fill=white, rounded corners, minimum height=1cm, minimum width=3cm, thick, align=center, font=\small},
+%     arrow/.style={thick, ->, >=stealth},
+%     dashedarrow/.style={thick, dashed, ->, >=stealth}
+% ]
+
+% % Client Layer
+% \node[layer] (client) {};
+% \node[above=0.1cm of client.north west, anchor=south west, font=\bfseries] {Client Layer (Presentation)};
+% \node[component, fill=blue!15] (ui) at ([xshift=-4.5cm]client.center) {Next.js / React UI};
+% \node[component, fill=blue!15] (audio) at (client.center) {Web Audio API};
+% \node[component, fill=blue!15] (viz) at ([xshift=4.5cm]client.center) {Results Renderer};
+
+% % API Layer
+% \node[layer, below=1cm of client] (api) {};
+% \node[above=0.1cm of api.north west, anchor=south west, font=\bfseries] {API Layer (Orchestration)};
+% \node[component, fill=orange!15] (router) at ([xshift=-4cm]api.center) {FastAPI Router};
+% \node[component, fill=orange!15] (state) at (api.center) {Session Manager};
+% \node[component, fill=orange!15] (auth) at ([xshift=4cm]api.center) {Auth Module};
+
+% % Core Domain Layer
+% \node[layer, below=1cm of api, minimum height=3.5cm] (core) {};
+% \node[above=0.1cm of core.north west, anchor=south west, font=\bfseries] {Core Domain (Edge Intelligence)};
+
+% % Components inside Core
+% \node[component, fill=green!15] (asr) at ([xshift=-5.5cm, yshift=0.5cm]core.center) {ASR Engine};
+% \node[component, fill=green!15] (diar) at ([xshift=-5.5cm, yshift=-0.8cm]core.center) {Diarization};
+% \node[component, fill=green!15] (nlu) at ([xshift=-2cm, yshift=0.5cm]core.center) {NLU Engine};
+% \node[component, fill=green!15] (snomed) at ([xshift=-2cm, yshift=-0.8cm]core.center) {SNOMED CT};
+% \node[component, fill=violet!15] (rag) at ([xshift=1.5cm, yshift=0.5cm]core.center) {RAG Controller};
+% \node[component, fill=violet!15] (llm) at ([xshift=1.5cm, yshift=-0.8cm]core.center) {Quantized LLM};
+% \node[component, fill=yellow!25] (faiss) at ([xshift=5cm, yshift=0.5cm]core.center) {FAISS Index};
+% \node[component, fill=yellow!25] (sqlite) at ([xshift=5cm, yshift=-0.8cm]core.center) {SQLite DB};
+
+% % Arrows between layers
+% \draw[arrow] (audio) -- (router);
+% \draw[arrow] (router) -- (state);
+% \draw[arrow] (state) -- ([yshift=0.8cm]core.north);
+
+% % Internal connections in Core
+% \draw[arrow] (asr) -- (nlu);
+% \draw[arrow] (diar) -- (nlu);
+% \draw[arrow] (nlu) -- (rag);
+% \draw[arrow] (snomed) -- (rag);
+% \draw[arrow] (rag) -- (llm);
+% \draw[dashedarrow] (rag) -- (faiss);
+% \draw[dashedarrow] (llm) -- (sqlite);
+
+% \end{tikzpicture}
+% \caption{High-level system architecture of WhisperDx. The three-layer design separates presentation concerns (Client Layer), workflow orchestration (API Layer), and computational intelligence (Core Domain). All intensive AI processing occurs locally on the edge device, ensuring zero PHI transmission to external servers.}
+% \label{fig:arch}
+% \end{figure*}
+
+
+
+% \subsection{Client Layer}
+
+% The ui is implemented using \textbf{Next.js 14}, \textbf{React 18}, and \textbf{TypeScript 5.0}, leveraging server-side rendering for initial page loads and client-side hydration for interactive components. Key responsibilities include:
+
+% \subsubsection{Audio Capture}
+% The Web Audio API allocates low-level access to the device microphone, ensuring continuous audio streaming at 16kHz sampling rate with 16-bit depth. A circular buffer implementation maintains a rolling 30-second window for speech activity detection and boundary identification.
+
+% \subsubsection{Recording State Management}
+% React based state management hooks manage recording lifecycle including initialization, active capture, pause, and termination. Visual indicators provide real-time feedback on audio levels, transcription progress, and system status.
+
+% \subsubsection{Results Visualization}
+% Diagnostic outputs are rendered with hierarchical organization: primary diagnosis with confidence score, differential diagnoses ranked by probability, extracted clinical entities with SNOMED CT codes, \& expandable evidence citations linking to source literature passages.
+
+This section describes the detailed WhisperDx system architecture which was developed according to the following fundamental design principles.
+
+\begin{itemize}
+
+\item \textbf{Privacy by Design:}
+Privacy is treated as a primary concern as per the GDPR Article 25 and HIPAA Security Rule~\cite{EURegulation, HIPPAdatalink}. Therefore, all protected health info (PHI) is locally processed on the user’s device. The system never transmits sensitive data outside its boundaries, eliminating any risks associated with transmission and external storage.
+
+\item \textbf{Low Latency Operation:}
+To ensure the WhisperDx's integration into the consultation workflows without disruption, the end-to-end latency between capturing audio input to structured diagnostic generation is less typically under 2 seconds.
+% Clinical dialogue facilitation requires response times compatible with natural conversation flow. Target end-to-end latency is under 2 seconds from audio input completion to structured diagnostic
+% output, ensuring integration into consultation workflows without disruption.
+
+% Discussions in clinical settings e.g. Patient-Doctor interaction need quick and natural responses from the system. To help in this, we ensure that the event time is less than two seconds after end of audio input, until the structured diagnostic output is provided. The purpose of this is to make the consultation run smoothly without a hitch.
+
+\item \textbf{Evidence-Grounded Outputs:}
+% All diagnostic outputs are attested in retrievable evidence from the local knowledge
+% base. The differential system provides direct citations
+% to source documents, enabling clinician verification and
+% supporting medico-legal documentation requirements.
+Each diagnostic recommendation that is produced by the system has consequent verifiability in the local knowledge base. The differential diagnosis module provides clear references to the source material allowing clinicians to cross-check results and provide reliable evidence clinically and legally.
+
+\item \textbf{Graceful Degradation:}
+% System components  modules
+% are designed for independent operation, enabling seamless functionality when individual modules encounter
+% errors. If RAG retrieval fails, the system revert back
+% to LLM-only inference with appropriate confidence adjustment.
+Each module of the system can operate independently to facilitate seamless functionality when a few modules encounter error. For example, in case of RAG retrieval failure, the system revert back
+to LLM-only inference with appropriate confidence adjustment.
+
+% Every module of the system can work alone. When one part fails or goes missing everything else keeps on working.  For instance, RAG (retrieval-augmented generation) is not used and the system falls back on LLM-only inference which drops confidence that results from less context.
+
+\item \textbf{Extensibility:} Through augmentation of knowledge base and fine tuning of NLU, the modular architecture supports extension to additional medical specialties, without the need of core pipeline
+modifications.
+
+% The system's flexible design allows for extension into other medical domains. New Specialty Can Get Supported By Updating Local Knowledge Base Or Fine-tuning Language Understanding Component Without Changing Corpus Processing Pipeline.
+
+\end{itemize}
+
+% Overall, the architecture follows a layered and modular approach, separating the presentation layer, system orchestration, and intelligence components, as illustrated in Figure~\ref{fig:arch}.
+
+The system supersedes a modular, layered approach that
+separates concerns across presentation, orchestration, and
+intelligence domains as illustrated in Figure~\ref{fig:arch}..
+
+
+
+\begin{figure*}[!t]
+\centering
+\begin{tikzpicture}[
+    node distance=1.2cm,
+    layer/.style={rectangle, draw, rounded corners, minimum width=16cm, minimum height=2.2cm, align=center, fill=gray!10, thick},
+    component/.style={rectangle, draw, fill=white, rounded corners, minimum height=1cm, minimum width=3cm, thick, align=center, font=\small},
+    arrow/.style={thick, ->, >=stealth},
+    dashedarrow/.style={thick, dashed, ->, >=stealth}
+]
+
+% Client Layer
+\node[layer] (client) {};
+\node[above=0.1cm of client.north west, anchor=south west, font=\bfseries] {Client Layer (Presentation)};
+\node[component, fill=blue!15] (ui) at ([xshift=-4.5cm]client.center) {Next.js / React UI};
+\node[component, fill=blue!15] (audio) at (client.center) {Web Audio API};
+\node[component, fill=blue!15] (viz) at ([xshift=4.5cm]client.center) {Results Renderer};
+
+% API Layer
+\node[layer, below=1cm of client] (api) {};
+\node[above=0.1cm of api.north west, anchor=south west, font=\bfseries] {API Layer (Orchestration)};
+\node[component, fill=orange!15] (router) at ([xshift=-4cm]api.center) {FastAPI Router};
+\node[component, fill=orange!15] (state) at (api.center) {Session Manager};
+\node[component, fill=orange!15] (auth) at ([xshift=4cm]api.center) {Auth Module};
+
+% Core Domain Layer
+\node[layer, below=1cm of api, minimum height=3.5cm] (core) {};
+\node[above=0.1cm of core.north west, anchor=south west, font=\bfseries] {Core Domain (Edge Intelligence)};
+
+% Components inside Core
+\node[component, fill=green!15] (asr) at ([xshift=-5.5cm, yshift=0.5cm]core.center) {ASR Engine};
+\node[component, fill=green!15] (diar) at ([xshift=-5.5cm, yshift=-0.8cm]core.center) {Diarization};
+\node[component, fill=green!15] (nlu) at ([xshift=-2cm, yshift=0.5cm]core.center) {NLU Engine};
+\node[component, fill=green!15] (snomed) at ([xshift=-2cm, yshift=-0.8cm]core.center) {SNOMED CT};
+\node[component, fill=violet!15] (rag) at ([xshift=1.5cm, yshift=0.5cm]core.center) {RAG Controller};
+\node[component, fill=violet!15] (llm) at ([xshift=1.5cm, yshift=-0.8cm]core.center) {Quantized LLM};
+\node[component, fill=yellow!25] (faiss) at ([xshift=5cm, yshift=0.5cm]core.center) {FAISS Index};
+\node[component, fill=yellow!25] (sqlite) at ([xshift=5cm, yshift=-0.8cm]core.center) {SQLite DB};
+
+% Arrows between layers
+\draw[arrow] (audio) -- (router);
+\draw[arrow] (router) -- (state);
+\draw[arrow] (state) -- ([yshift=0.8cm]core.north);
+
+% Internal connections in Core
+\draw[arrow] (asr) -- (nlu);
+\draw[arrow] (diar) -- (nlu);
+\draw[arrow] (nlu) -- (rag);
+\draw[arrow] (snomed) -- (rag);
+\draw[arrow] (rag) -- (llm);
+\draw[dashedarrow] (rag) -- (faiss);
+\draw[dashedarrow] (llm) -- (sqlite);
+
+\end{tikzpicture}
+\caption{Three Layered Architecture of the WhisperDx System: Client Layer - API Layer - Core Domain.}
+\label{fig:arch}
+\end{figure*}
+
+\subsection{Client Layer}
+The client layer i.e. user interface (UI) is implemented using Next.js 14, React 18, and TypeScript 5.0. It integrates server-side rendering to improve initial page load performance with client-side hydration to enable dynamic and interactive functionality.
+This layer is mainly intended to capture user (patient \& doctor) input, manage recording (patient-doctor conversation) flow, and present diagnostic results to the clinician.
+
+% The client layer is developed using \textbf{Next.js 14}, \textbf{React 18}, and \textbf{TypeScript 5.0}. 
+% It combines server-side rendering for faster initial page loading with client-side hydration to support interactive features. 
+
+\subsubsection{Audio Capture}
+The Web Audio API provides low-level access to the device microphone, facilitating continuous audio acquisition at a sampling rate of 16 kHz with 16-bit resolution. Furthermore, we employ a circular buffer mechanism to preserve a rolling audio window of 30 seconds duration. This allows for accurate detection of speech activity and precise determination of the boundaries of that activity.
+
+% The Web Audio API allocates low-level access to the device
+% microphone, ensuring continuous audio streaming at 16kHz
+% sampling rate with 16-bit depth. A circular buffer implementation maintains a rolling 30-second window for speech
+% activity detection and boundary identification.
+
+
+% Audio input is collected from the device microphone through the Web Audio API, a low-level access interface. The sampling frequency is 16\,kHz with 16-bit continuous audio streaming. A circular buffer mechanism can store a rolling window of up to 30 seconds’ worth of audio data useful for speech activity detection and accurate boundary identification.
+
+\subsubsection{Recording State Management}
+React state management hooks to control the lifecycle of recording activities (initialization, active capture, pausing, termination), and visual indicators provide real-time feedback to the user about audio levels, transcription in progress, and the overall state of the system.
+
+% React based state management hooks manage recording
+% lifecycle including initialization, active capture, pause, and termination. Visual indicators provide real-time feedback on
+% audio levels, transcription progress, and system status.
+
+% The React-based state management hooks are handling when to initiate, updating the active recording, pausing, completing the recording lifecycle. Clinicians can monitor the recording activity easily, thanks to visual indications that show audio intensity level, transcription status, and overall health of the system.
+
+\subsubsection{Results Visualization}
+% The diagnostic output results are presented in a structured hierarchy. The main reason can be seen with an associated confidence score, followed by a ranked list of differential diagnoses. Extracted clinical entities are presented with their corresponding SNOMED CT codes, along with expandable evidence citations that link directly to relevant source literature passages.
+
+The diagnostics result is presented in an organized hierarchy:
+Primary Diagnosis \& Confidence Score, Differential Diagnosis with probability ranking, clinical entities with their corresponding SNOMED CT codes, 
+and evidentiary citations that can be expanded for references.
+
+% \subsubsection{Responsive Design}
+% The interface automatically adapts across device form factors from desktop monitors to tablets, accommodating diverse clinical workstation configurations while maintaining accessibility compliance with WCAG 2.1 Level AA standards.
+
+% \subsection{API Layer}
+
+% The API layer serves as the bridge between the presentation frontend and the AI backend, implemented using \textbf{FastAPI 0.109} (Python 3.11) for high-performance asynchronous request handling. Responsibilities include:
+
+% \subsubsection{Request Routing}
+% Incoming API requests are authenticated, authenticated, and routed to 
+% adequate Core Domain handlers. WebSocket connections support full-duplex streaming audio transmission and real-time transcription updates.
+
+% \subsubsection{Session Management}
+% Each consultation session maintains isolated \& independent state including patient context (when provided), cumulative transcript, extracted entities, and generated diagnoses. Sessions are remain persisted to SQLite for durability across application restarts.
+
+\subsubsection{Responsive Design}
+The UI that is automatically scalable irre-
+spective of the screen sizes, ranging from desktop monitors
+all the way down to tablet screens, while being compliant
+with WCAG2.1 Level AA accessibility standards.
+\subsection{API LAYER}
+% The API layer acts as the medium between the front-end
+% interface and the back-end AI, developed on FastAPI 0.109
+% (Python3.11) for achieving optimum-performance in asyn-
+% chronous request handling.
+The API layer functions as an intermediary between the presentation frontend and the AI-driven backend, implemented using FastAPI (version 0.109 on Python 3.11) to enable high-performance asynchronous request handling. Its responsibilities include managing communication workflows, orchestrating model interactions, and ensuring efficient data exchange across system components.
+
+\subsubsection{Request Routing}
+All incoming API calls get authenticated,
+and then are routed to appropriate Core Domain handlers. WebSocket connections enable bi-directional audio streaming and real-time transcription updates.
+\subsubsection{Session Management}
+% Each consultation gets its own state management that in-
+% cludes the patient background information (if available),
+% combined transcript, extracted entities, and resulting diagnosis. The consultation data is stored in SQLite database for
+% persistence between application shutdowns.
+Each consultation session maintains an isolated and independent state, encompassing patient context (when available), cumulative transcripts, extracted clinical entities, and generated diagnostic outputs. Session data are persistently stored in SQLite to ensure durability and continuity across application restarts.
+
+\subsubsection{Authentication}
+Access can be granted through the use of secure tokens to authenticate and authorize users based on their assigned roles without relying on any identity providers that are external to the application. The use of role-based access control (RBAC) allows multiple users to use the application in a clinical environment.
+
+\subsubsection{Error Handling}
+Comprehensive error handling with structured logging supports debugging while excluding PHI exposure in log outputs. Circuit breaker patterns prevent cascade failures when individual components become unresponsive.
+
+\subsection{Core Domain}
+
+The Core Domain includes the computational intelligence of WhisperDx, executing all AI-intensive operations locally:
+
+\subsubsection{ASR Engine}
+
+Real-time transcription is accomplished with a streaming-optimized, fine tuned automatic speech recognition (ASR) engine based on the OpenAI Whisper. The model is specifically designed \& optimized for:
+\begin{itemize}
+    \item Medical vocabularies including name of the drugs, anatomical terminologies etc.
+    \item Noise robustness for clinical environments with background sounds.
+    \item Speaker diarization to segregate clinician and patient contributions during clinical interaction.
+    \item Code switching between technical and Conversational language
+\end{itemize}
+
+\subsubsection{NLU Engine}
+Natural language understanding (NLU) engine refers to a Transformer-based Named Entity Recognition (NER) module which extracts clinical parameters including symptoms, anatom-
+ical locations, temporal modifiers, severity indicators, and relevant medical history. These entities are standardized to SNOMED CT concept identifiers.
+
+% A Transformer based Named Entity Recognition Model (NER) detects clinical entities (like symptom, anatomy, time period, level of seriousness, and applicable medical history) and then normalizes those entities into SNOMED CT concept identifiers.
+
+\subsubsection{RAG Controller}
+
+The RAG Controller coordinates evidence retrieval \& context assembly which include:
+\begin{itemize}
+    \item Formulation of semantic queries from the extracted clinical entities.
+    \item Execution of vector similarity search against FAISS indices.
+    \item Ranking and filtering of retrieved passages based on their relevance score.
+    \item Construction and consolidation of augmented prompts by integrating transcripts, extracted entities, and supporting evidence.
+    \item Controlling context window constraints for the target LLM.
+
+\end{itemize}
+
+\subsubsection{Generative Engine}
+% A quantized LLM (4-bit GGUF format) fine-tuned for clinical reasoning generates structured diagnostic outputs. Supported model families include Llama 3.1, Mistral, and specialized medical variants. The engine produces JSON-formatted responses containing diagnoses, confidence scores, reasoning chains, \& evidence citations.
+
+A quantized large language model (4-bit GGUF format), fine-tuned for clinical reasoning, is employed to generate structured diagnostic outputs. Supported model families include Llama 3.1, Mistral, and domain-specific medical variants. The inference engine generates JSON-formatted responses encompassing predicted diagnoses with confidence scores, reasoning traces, and supporting evidence citations.
+
+ % Generates structured diagnoses as JSON responses, through a quantized (4-bit GGUF formatted) LLM (fine-tuned to reason clinically) from supported families of models (e.g. Llama 3.1, Mistral) as well as medical variants developed for specific areas of medicine. Each diagnosis response will include confidence scores, reasoning steps, and citations to evidence for making the diagnosis.
+
+\subsubsection{Data Persistence}
+% \textbf{SQLite 3} provides ACID-compliant storage for structured relational data including patient demographics, consultation records, \& generated analyses. \textbf{FAISS} (Facebook AI Similarity Search) indexes high-dimensional vectors of medical literature for efficient similarity search~\cite{johnson2019billion}.
+
+\textbf{SQLite 3} provides Atomicity-Consistency-Isolation-Durability (ACID) compliant storage for structured relational data, which includes patient demographics, consultation records, and diagnoses created within the life of that patient.  Furthermore, to enable efficient and scalable similarity search, the \textbf{FAISS} is utilized to index high-dimensional embeddings of medical literature~\cite{johnson2019billion}.
+
+% =========================================================================
+% SECTION IV: METHODOLOGY
+% =========================================================================
+\section{Methodology: The Diagnostic Pipeline}
+\label{sec:methodology}
+
+% The functional core of WhisperDx is a three-stage pipeline that transforms raw audio into structured, accurate \& actionable clinical insights. This pipeline operates continuously during patient encounters, progressively refining diagnostic hypotheses as new information emerges (Figure~\ref{fig:pipeline}).
+
+% WhisperDx consists of a three-part pipeline, which takes raw audio input \& converts it into organized clinical insights. This pipeline runs continuously while a patient is being assessed and each time a new piece of information is processed, diagnostic hypotheses are adjusted accordingly (Figure~\ref{fig:pipeline}).
+
+% In this section, we realize the core functionality of WhisperDx through a three-stage processing pipeline that converts raw audio into structured, accurate, and clinically actionable insights. This pipeline operates continuously during patient interactions, incrementally refining diagnostic hypotheses as new information becomes available as illustrated in Figure ~\ref{fig:pipeline}.
+
+In this section, we detail three-stage processing pipeline representing the core functionality of WhisperDx. The system converts raw audio into structured, accurate, and clinically actionable insights. As evident from Figure ~\ref{fig:pipeline}, this pipeline operates continuously during doctor-patient interactions, incrementally refining the diagnostic hypotheses as new information becomes available.
+
+\begin{figure}[!t]
+\centering
+\begin{tikzpicture}[
+    node distance=0.9cm,
+    process/.style={rectangle, minimum width=3.2cm, minimum height=0.7cm, text centered, draw=black, fill=orange!20, thick, rounded corners, font=\footnotesize},
+    io/.style={rectangle, rounded corners, minimum width=3.2cm, minimum height=0.7cm, text centered, draw=black, fill=blue!20, thick, font=\footnotesize},
+    arrow/.style={thick,->,>=stealth},
+    db/.style={rectangle, draw, fill=yellow!20, minimum height=1.2cm, minimum width=1.4cm, align=center, thick, font=\footnotesize, rounded corners}
+]
+
+\node (in1) [io] {Raw Audio Input};
+\node (pro1) [process, below of=in1] {ASR: Speech-to-Text};
+\node (pro1b) [process, below of=pro1] {Speaker Diarization};
+\node (pro2) [process, below of=pro2] {NLU: Entity Extraction};
+\node (pro2b) [process, below of=pro2] {SNOMED Normalization};
+\node (pro3) [process, below of=pro2b] {Query Formulation};
+\node (db) [db, right=1.5cm of pro3] {FAISS\\Index};
+\node (pro4) [process, below of=pro3] {Context Augmentation};
+\node (pro5) [process, below of=pro4] {LLM Inference};
+\node (pro6) [process, below of=pro5] {Output Validation};
+\node (out1) [io, below of=pro6] {Structured Diagnosis};
+
+\draw[arrow] (in1) -- (pro1);
+\draw[arrow] (pro1) -- (pro1b);
+\draw[arrow] (pro1b) -- (pro2);
+\draw[arrow] (pro2) -- (pro2b);
+\draw[arrow] (pro2b) -- (pro3);
+\draw[arrow] (pro3) -- (db);
+\draw[arrow] (db) |- (pro4);
+\draw[arrow] (pro3) -- (pro4);
+\draw[arrow] (pro4) -- (pro5);
+\draw[arrow] (pro5) -- (pro6);
+\draw[arrow] (pro6) -- (out1);
+
+\end{tikzpicture}
+\caption{Diagnostic Pipeline Illustrating the Core Functionality of WhisperDx.
+.}
+\label{fig:pipeline}
+\end{figure}
+
+\subsection{Stage 1: Real-Time Audio Processing}
+
+\subsubsection{Speech Recognition}
+
+% The ASR subsystem ingests streaming audio \& produces timestamped transcriptions. The base model is OpenAI Whisper Large V3 Turbo, which reduces decoder layers from 32 to 4 while maintaining accuracy comparable to the full Large V3 model~\cite{radford2023robust}. This architectural optimization is inspired by Distil-Whisper research demonstrating that smaller decoders can achieve significant speed improvements without substantial accuracy degradation.
+
+% The ASR subsystem processes streaming audio input and generates timestamped transcriptions. We employ the Whisper Large V3 Turbo, which reduces the number of decoder layers from 32 to 4 while attaining performance comparable to the full Large V3 model ~\cite{radford2023robust}.
+The ASR subsystem generates timestamped transcriptions by processing continuous audio input stream. We employ the Whisper Large V3 Turbo, which reduces the number of decoder layers from 32 to 4 while attaining performance comparable to the full Large V3 model ~\cite{radford2023robust}.
+This architectural optimization is informed by Distil-Whisper, demonstrating that lightweight decoder configurations can deliver substantial improvements in inference speed with minimal loss in transcription accuracy.
+
+% The ASR component ingests real-time audio input \& creates time-stamped text transcriptions. The foundation of this text will be based on the OpenAI Whisper Large V3 Turbo model~\cite{radford2023robust}. The turbo model has reduced the number of decoding layers from 32 down to only four but can still accurately decode audio in nearly the same exact manner as the original full decoding model did. This attribute comes from research by Distil-Whisper, which showed that smaller models can be decoded much more quickly while still maintaining a similar level of accuracy.
+
+The model is further fine-tuned on a curated corpus of 5 hours of medical dialogue spanning dermatological consultations, primary care encounters, and specialist referral discussions. Fine-tuning targets include:
+
+\begin{itemize}
+    \item
+     The Word Error Rate (WER) of dermatological terminology (e.g., ``seborrheic keratosis,'' ``actinic keratosis''), treatment modalities (e.g., ``cryotherapy,'' ``electrodesiccation''), and anatomical descriptors.
+    \item Enhancing robustness to acoustic variability in clinical environments, including room reverberation, background speech, and noise generated by medical equipment. 
+    
+      % Improving robustness of reading audio of healthcare conversations due to the physical participation of multiple people (i.e. background noise, patient \& doctor talking over each other and the inherent space within a clinician office.
+    
+    \item Handling code-switching between English & regional language segments common in multilingual clinical settings  
+    % Code-switching between conversation segments in English and in regional languages (this is commonly seen within multicultural environments).
+\end{itemize}
+
+%% RED
+% \textcolor{red}{The fine-tuned model acquires 4.2\% WER on a held-out medical dialogue test set, in comparision to 6.8\% for the base Whisper Large V3 and 5.1\% for the generic Whisper Large V3 Turbo.}
+
+% The fine-tuned models will achieve 4.2\% WER on this test set of 6.8\%  versus a WER of 5.1\% versus a previous version of the original turbo, which is equivalent to the generic V3 turbo.
+
+\subsubsection{Speaker Diarization}
+
+Accurate attribution of utterances to clinician versus patient is essential for NLU interpretation. The system retains a two-stage diarization approach:
+
+\begin{enumerate}
+    \item \textbf{Voice Activity Detection (VAD):} Silero VAD identifies speech segments with millisecond precision, filtering non-speech audio
+    \item \textbf{Speaker Embedding:} ECAPA-TDNN speaker embeddings are computed for each speech segment and clustered using agglomerative hierarchical clustering to identify distinct speakers
+\end{enumerate}
+
+In typical two-party consultations, speakers are automatically labeled as ``Clinician'' and ``Patient'' based on speaking patterns (clinicians typically exhibit more structured questioning behavior). For multi-party encounters, speakers are assigned numeric identifiers for post-hoc labeling.
+
+\subsection{Stage 2: Natural Language Understanding and Retrieval}
+
+\subsubsection{Clinical Entity Extraction}
+
+The transcribed, speaker-attributed text is processed by a Transformer-based NER model fine-tuned on medical entity recognition. The model identifies the following entity categories:
+
+\begin{verbatim}
+- Symptoms:Subjective patient complaints
+(e.g., “itching,” “burning sensation,” 
+“pain”)
+- Signs: Observable clinical findings 
+(e.g., “erythema,” “papules,” “scaling”)
+- Anatomical Locations: Body sites 
+(e.g., “dorsal forearm,” “scalp,” 
+“bilateral lower extremities”)
+- Temporal Modifiers: Duration and timing 
+(e.g., “for two weeks,” “worse at night,”
+“since childhood”)
+- Severity Indicators: Intensity 
+descriptors (e.g., “severe,” “mild,”
+“worsening”)
+- Triggers: Precipitating factors 
+(e.g., “after sun exposure,” “with new 
+detergent”)
+- Medical History: Relevant past
+conditions and medications
+\end{verbatim}
+
+%% RED
+% \textcolor{red}{The NER model achieves 0.89 F1-score on entity extraction, with particularly strong performance on symptom (0.92 F1) \& anatomical location (0.91 F1) categories.}
+
+\subsubsection{Ontological Normalization}
+
+
+% Uprooted entities are normalized to SNOMED CT (Systematized Nomenclature of Medicine -- Clinical Terms) concept identifiers. This standardization enables:
+
+% Entities that have been uprooted are standardized to use SNOMED CT (Systematized Nomenclature of Medicine  Clinical Terms) Idea. Standardizing these entities provides for:
+
+Extracted entities are normalized to standardized concept identifiers from SNOMED CT, facilitating semantic consistency and interoperability. This enables:
+
+
+\begin{itemize}
+    \item Consistency while representing synonymous terms
+    % Continuity of representation among synonym entity terms 
+    (e.g., ``itchy'' $\rightarrow$ ``pruritus'' $\rightarrow$ SNOMED:418363000).
+    
+    \item Hierarchical reasoning using SNOMED ontology relationships
+
+\item Interoperability with electronic health record systems
+using standardized terminologies
+    
+    % \item Ability to perform hierarchical reasoning based on relationships within the SNOMED ontology.
+    % \item Ability to share clinical data across electronic health record systems that are using standard terminology.
+\end{itemize}
+
+% RED
+%% \textcolor{red}{The normalization module employs a combination of exact string matching against a SNOMED subset \& transformer-based semantic similarity for fuzzy matching, achieving 94.2\% accuracy on a validation set of 1,000 entity-concept pairs.}
+
+% The entity normalization module uses exact string matching to a defined subset of SNOMED, in addition to transformer based semantic similarity for fuzzy match capabilities, producing an average accuracy rate of 94.2\% on a validation set comprised of 1,000 entity-concept pairs. 
+
+\subsubsection{Semantic Vector Search}
+
+% % Normalized entities are combined into a semantic query that captures the clinical context. The query is embedded using a BioBERT-based encoder fine-tuned on medical literature, producing a 768-dimensional dense vector representation.
+
+% After normalizing, the clinical context of these entities is captured in a semantic query. A BioBERT based encoder, which has been fine-tuned on medical literature, embeds the semantic query and produces a 768-dimensional dense vector representation of the query. 
+
+% % This query vector is submitted to the FAISS index, which brings about an IndexIVFFlat structure optimized for the memory and latency constraints of edge deployment. The index includes pre-computed embeddings of 50,000 text chunks from the curated dermatological knowledge base. The retriever returns the top-$k$ (default $k=5$) most relevant passages based on cosine similarity, along with similarity scores and source metadata.
+
+% Once the query vector has been built, it is submitted to a FAISS index. The index is built with an IndexIVFFlat structure, optimized for memory and latency constraints for edge deployments, and pre-computed to index 50,000 text chunks from the curated dermatological knowledge base. The retriever will return, based upon cosine similarity, the top $k$ (where $k = 5$ default) most relevant passages, their corresponding similarity score, and source of the passage. 
+
+% Normalized entities are integrated into a semantically enriched query that encapsulates the clinical context. This query is encoded using a BioBERT-based model fine-tuned on medical corpora, yielding a 768-dimensional dense vector representation. The resulting vector is queried against a FAISS index employing an IndexIVFFlat structure, optimized for memory efficiency and low-latency edge deployment.
+
+% The index contains precomputed embeddings of approximately 50,000 text segments derived from a curated dermatological knowledge base. The retrieval module returns the top-k (default k = 5) most relevant passages based on cosine similarity, along with associated similarity scores and source metadata.
+
+% Normalized entities are consolidated into a semantically enriched query that captures the underlying clinical context. 
+% This query is encoded using a BioBERT-based model fine-tuned on biomedical corpora, producing a 768-dimensional dense vector representation. 
+In order to capture the underlying clinical context, normalized entities are consolidated into a semantically enriched query. Employing a BioBERT-based model fine-tuned on biomedical corpora, this query is encoded, producing a 768-dimensional dense vector.
+The resultant embedding is queried against a FAISS index utilizing an IndexIVFFlat structure, optimized for memory efficiency and low-latency edge deployment.
+
+The index comprises precomputed embeddings of approximately 50,000 text segments from a curated dermatological knowledge base.
+Based on cosine similarity, the retrieval component returns the top-k (default k = 5) most relevant passages along with corresponding similarity scores and source metadata.
+% The retrieval component returns the top-k (default k = 5) most relevant passages based on cosine similarity, along with corresponding similarity scores and source metadata.
+
+\subsection{Stage 3: Evidence-Based Diagnostic Generation}
+
+\subsubsection{Context Assembly}
+% The RAG Controller will assemble an augmented prompt using:
+% The RAG Controller assembles an augmented prompt incorporating:
+% \begin{enumerate}
+%     \item \textbf{System Instructions:} Role definitions, output format specifications, and clinical reasoning guidelines. 
+%     \item \textbf{Patient Context:} Demographic information, where available. 
+
+%     \item \textbf{Transcription:} The entire speaker attributed dialogue transcript. 
+
+%     \item \textbf{Extracted Entities:} A structured representation of the identified clinical entities (SNOMED) related to the codes
+    
+%     \item \textbf{Retrieved Evidence:} Passages relevant from literature for medical support with source citations.
+%     \item \textbf{Output Schema:} The process of generating structured responses utilizes a JSON schema specification
+% \end{enumerate}
+
+% % Context length is managed to fit within the target LLM's context window (typically 4,096-8,192 tokens for quantized edge models), with automatic truncation of older dialogue segments and lower-ranked evidence passages when necessary.
+
+% Automatic truncation commences from the older dialogue about prior context managed through context length constrained by the target LLM's context window (typically 4,096-8,192 tokens for quantized edge models). Prior evidence passage truncation is also performed based on the lower rank of that prior passage.
+
+The RAG controller constructs an augmented prompt by integrating multiple contextual components: (i) system-level instructions defining the model role, output format, and clinical reasoning constraints; (ii) patient context, including demographic attributes such as age, sex, and Fitzpatrick skin type (when available); (iii) the complete speaker-attributed transcription; (iv) structured representations of extracted clinical entities mapped to SNOMED CT codes; (v) retrieved evidence comprising relevant literature passages with source attribution; and (vi) a predefined JSON schema to enforce structured response generation.
+
+% To ensure compatibility with the target LLM’s context window (typically 4,096–8,192 tokens for quantized edge models), dynamic context management is employed, including truncation of earlier dialogue segments and lower-ranked evidence passages when required.
+
+Dynamic context management is employed, including truncation of earlier dialogue segments and lower-ranked evidence passages whenever required. This is to ensure compatibility with the target LLM’s context window (typically 4,096–8,192 tokens for quantized edge models).
+
+\subsubsection{LLM Inference}
+
+The assembled prompt is processed by a quantized LLM running locally via llama.cpp~\cite{dettmers2023qlora}. The system supports multiple model backends:
+
+The generated prompt(s) will be produced using a quantized LLM that is run locally  via llama.cpp~\cite{dettmers2023qlora} with several different model backends:
+
+
+\begin{itemize}
+    \item \textbf{Llama 3.1 8B (Q4\_K\_M):}
+    Balanced performance and
+resource efficiency
+    % Better trade-off between resources and execution/training performance.
+
+    \item \textbf{Mistral 7B Instruct (Q4\_0):} 
+    Strong instruction-
+following capability
+    % Higher level of ability to follow the guidelines provided to generate response(s) as directed.
+    \item \textbf{BioMistral 7B (Q4\_K\_M):} 
+    Biomedical domain specialization
+        % Greater specialization in biomedical science than in any other subject area.
+\end{itemize}
+
+% 4-bit quantization reduces memory requirements by approximately 4x compared to full-precision models while maintaining performance within 1-2\% of the original on medical reasoning benchmarks~\cite{dettmers2023qlora}. On Apple M2 hardware with 16GB RAM, Llama 3.1 8B Q4\_K\_M achieves approximately 15 tokens/second generation speed.
+
+Quantizing to 4 bits reduces the overall memory requirement of the system approximately by four times compared to typical full-precision LLMs, while achieving comparable performance to that of unquantized models on medical reasoning benchmarks~\cite{dettmers2023qlora}. 
+% Llama 3.1 8B Q4\_K\_M  on 16GB of RAM of an Apple M2 platform produces about 15 tokens generated per second in terms of speed.
+
+%% RED
+% \textcolor{red}{On Apple M2 hardware with 16GB RAM, Llama 3.1 8B Q4\_K\_M achieves approximately 15 tokens/second generation speed.}
+
+% The response generated by the LLM will consist of JSON formatted and structured response elements, which include:
+
+% \begin{itemize}
+%     \item \textbf{Primary Diagnosis:} Probability with confidence (range=0.0 to 1.0)
+    
+%     \item \textbf{Differential Diagnoses:} Ranked list of other probabilities with confidence (one value for each rank will be contained within the ranked list) for further diagnosis;
+    
+%     \item \textbf{Clinical Reasoning:} detail feedback for each rank with an explanation of the logic was used to derive the diagnosis
+    
+%     \item \textbf{Evidence Citations:} reference to the knowledge base for the diagnosis as listed in the knowledge base
+    
+%     \item \textbf{Recommendations:} recommend next steps (diagnostic test, referral, or treatment) that might be useful
+    
+%     \item \textbf{Red Flags:} critical finding(s) that need to be addressed within an urgent timeframe (if applicable).
+% \end{itemize}
+
+The LLM produces a JSON-formatted structured output comprising multiple clinically relevant components: (i) the primary diagnosis, representing the most probable condition with an associated confidence score (0.0–1.0); (ii) a ranked list of differential diagnoses, each accompanied by individual confidence estimates; (iii) a detailed clinical reasoning trace outlining the stepwise diagnostic rationale; (iv) evidence citations referencing retrieved knowledge base passages supporting each diagnostic inference; (v) clinical recommendations, including suggested investigations, referrals, or treatment considerations; and (vi) identification of critical red-flag indicators that may require urgent medical attention.
+
+\subsubsection{Output Validation}
+% Generated outputs are subjected to a multi-stage validation process prior to presentation. This includes (i) schema validation to ensure compliance with the predefined JSON structure; (ii) confidence calibration using temperature scaling informed by validation set performance; (iii) citation verification against the knowledge base to mitigate hallucinated or unsupported references; and (iv) safety screening to detect potentially harmful recommendations or evident inaccuracies.
+
+% Outputs that fail validation are handled through a graceful degradation mechanism, accompanied by appropriate user-facing notifications.
+
+Generated outputs are processed through a multi-stage validation process before presentation. This includes (i) validation of schema ensuring compliance with the predefined JSON structure; (ii) confidence calibration using temperature scaling informed by validation set performance; (iii) verification of citation against the knowledge base for mitigating hallucinated or unsupported references; and (iv) Detection of potentially harmful recommendations or evident inaccuracies through safety screening.
+
+Through graceful degradation, the generated outputs failing validation are handled and are accompanied by appropriate user-facing notifications.
+
+% The generated response(s) must undergo one or more types of validation prior to presentation to the user. These include:
+
+% \begin{enumerate}
+%     \item \textbf{Schema Validation:} JSON structure is validated against the expected schema
+    
+%     \item \textbf{Confidence Calibration:} Calibration of the confidence levels associated with each of the piece(s) of generated responses based on the temperature associated with the current performance.
+    
+%     \item \textbf{Citation Verification:} The verification of evidence citations against the knowledge base helps us avoid using sources that aren’t real. 
+
+%     \item \textbf{Safety Screening:} Outputs may be reviewed to identify potentially harmful recommendations or any obvious mistakes.
+% \end{enumerate}
+
+% Whenever there are any missed or incorrect validations, graceful degradation will be applied along with appropriate messaging for the user.
+
+% =========================================================================
+% SECTION V: DATA MODELING
+% =========================================================================
+\section{Data Modeling and Knowledge Base}
+\label{sec:data_modeling}
+
+It is of crucial importance to maintain clinical data integrity and enable efficient retrieval, which necessitates a sturdy data model. We employ a hybrid approach using WhisperDx that integrates relational storage for structured patient and session data with vector indexing for semantic knowledge retrieval as presented in  Figure~\ref{fig:erd}. In this section, we present the detailed structure of relational schema and vector schema.
+
+% A solid data model is critical for the integrity of clinical data and for ease of retrieval. WhisperDx uses a combination of relational \& vector storage relational for structured patient and session data and vector for semantic retrieval of knowledge (Figure~\ref{fig:erd}).
+
+\begin{figure*}[!t]
+\centering
+\begin{tikzpicture}[
+    entity/.style={rectangle, draw, fill=blue!20, rounded corners, minimum height=2.5em, minimum width=3.5cm, text centered, font=\small\bfseries},
+    relationship/.style={diamond, draw, fill=gray!20, text centered, aspect=2, font=\scriptsize},
+    attribute/.style={ellipse, draw, fill=white, font=\scriptsize, text centered},
+    line/.style={-, thick}
+]
+
+% Entities
+\node[entity] (patient) {Patients};
+\node[entity, right=4.5cm of patient] (consult) {Consultations};
+\node[entity, below=3cm of consult] (analysis) {Analyses};
+\node[entity, left=4.5cm of analysis] (know) {Knowledge\_Base};
+
+% Relationships
+\node[relationship] (has) at ($(patient)!0.5!(consult)$) {Has};
+\node[relationship] (generates) at ($(consult)!0.5!(analysis)$) {Generates};
+\node[relationship] (cites) at ($(analysis)!0.5!(know)$) {Cites};
+
+% Connections
+\draw[line] (patient) -- node[above, font=\scriptsize]{1} (has);
+\draw[line] (has) -- node[above, font=\scriptsize]{N} (consult);
+\draw[line] (consult) -- node[right, font=\scriptsize]{1} (generates);
+\draw[line] (generates) -- node[right, font=\scriptsize]{1} (analysis);
+\draw[line] (analysis) -- node[above, font=\scriptsize]{N} (cites);
+\draw[line] (cites) -- node[above, font=\scriptsize]{M} (know);
+
+% Patient Attributes
+\node[attribute, above=0.6cm of patient] (pid) {patient\_id (PK)};
+\node[attribute, left=1cm of patient] (demo) {demographics};
+\draw[line] (patient) -- (pid);
+\draw[line] (patient) -- (demo);
+
+% Consultation Attributes
+\node[attribute, above=0.6cm of consult] (cid) {session\_id (PK)};
+\node[attribute, right=1cm of consult] (trans) {transcript};
+\draw[line] (consult) -- (cid);
+\draw[line] (consult) -- (trans);
+
+% Analysis Attributes
+\node[attribute, below=0.6cm of analysis] (aid) {analysis\_id (PK)};
+\node[attribute, right=1cm of analysis] (diag) {diagnosis\_json};
+\draw[line] (analysis) -- (aid);
+\draw[line] (analysis) -- (diag);
+
+% Knowledge Base Attributes
+\node[attribute, below=0.6cm of know] (kid) {chunk\_id (PK)};
+\node[attribute, left=1cm of know] (vec) {embedding};
+\draw[line] (know) -- (kid);
+\draw[line] (know) -- (vec);
+
+\end{tikzpicture}
+\caption{Entity Relationship Diagram of the WhisperDx.}
+\label{fig:erd}
+\end{figure*}
+
+\subsection{Relational Schema (SQLite)}
+
+The SQLite database ensures secure, ACID-compliant storage for structured clinical and operational data. The schema comprises the following primary tables:
+% The SQLite database provides secure (ACID-compliant) storage of structured clinical and operational data. The schema  comprises the following primary tables:
+
+\subsubsection{Patients Table}
+
+\begin{verbatim}
+CREATE TABLE patients (
+  patient_id TEXT PRIMARY KEY,
+  demographics JSON,
+  fitzpatrick_type INTEGER CHECK
+    (fitzpatrick_type BETWEEN 1 AND 6),
+  medical_history JSON,
+  allergies JSON,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+\end{verbatim}
+
+% The Fitzpatrick skin type classification (I-VI) is particularly relevant for dermatological applications, as diagnostic accuracy varies across skin phototypes and ensures appropriate consideration of presentation differences~\cite{groh2021evaluating}.
+
+The Fitzpatrick skin type classification (I–VI) plays a critical role in dermatological applications, as diagnostic performance can vary across different skin phototypes, necessitating explicit consideration of variations in clinical presentation~\cite{groh2021evaluating}.
+
+% The Fitzpatrick skin type classification (Type I-VI) must be considered in terms of dermatology because diagnostic accuracy is different for each Fitzpatrick phototype due to how they look when presented with a condition ~\cite{groh2021evaluating}..
+
+\subsubsection{Consultations Table}
+
+\begin{verbatim}
+CREATE TABLE consultations (
+  session_id TEXT PRIMARY KEY,
+  patient_id TEXT REFERENCES patients(patient_id),
+  transcript TEXT,
+  duration_seconds INTEGER,
+  audio_quality_score REAL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+\end{verbatim}
+
+Raw transcripts are stored to support retrospective analysis, audit trails, and possible improvements to the models based on feedback.
+
+
+\subsubsection{Analyses Table}
+
+\begin{verbatim}
+CREATE TABLE analyses (
+  analysis_id TEXT PRIMARY KEY,
+  session_id TEXT REFERENCES
+    consultations(session_id),
+  diagnosis_json JSON,
+  confidence_scores JSON,
+  reasoning_chain TEXT,
+  cited_chunks JSON,
+  processing_time_ms INTEGER,
+  model_version TEXT,
+  created_at TIMESTAMP DEFAULT CURRENT
+);
+\end{verbatim}
+
+% Models stored with version information allow for longitudinal tracking of system performance as models are updated.
+
+Recording model version metadata facilitates longitudinal monitoring and evaluation of system performance across successive model updates.
+
+\subsubsection{Extracted Entities Table}
+
+\begin{verbatim}
+CREATE TABLE extracted_entities (
+  entity_id TEXT PRIMARY KEY,
+  session_id TEXT REFERENCES
+    consultations(session_id),
+  entity_type TEXT,
+  surface_form TEXT,
+  snomed_code TEXT,
+  confidence REAL,
+  span_start INTEGER,
+  span_end INTEGER
+);
+\end{verbatim}
+
+Span position information enables the mapping of extracted entities to their corresponding locations within the transcript, supporting verification and interpretability.
+
+\subsection{Vector Schema (FAISS)}
+
+% The knowledge base is represented as a FAISS vector index rather than traditional relational tables. The construction pipeline is illustrated in Figure ~\ref{fig:kb_pipeline}.
+
+The knowledge base is represented as a FAISS vector index rather than as traditional relational tables. The construction pipeline is presented in Figure ~\ref{fig:kb_pipeline}.
+
+\begin{figure}[!t]
+\centering
+\begin{tikzpicture}[
+    node distance=0.7cm,
+    block/.style={rectangle, draw, fill=blue!15, rounded corners, minimum height=0.8cm, minimum width=2.8cm, align=center, font=\footnotesize, thick},
+    arrow/.style={thick,->,>=stealth}
+]
+
+% Source documents
+\node[block, fill=green!15] (sources) {Source Documents};
+\node[block, below=of sources] (extract) {Text Extraction};
+\node[block, below=of extract] (clean) {Preprocessing};
+\node[block, below=of clean] (chunk) {Chunking (512 tokens)};
+\node[block, below=of chunk, fill=violet!15] (embed) {BioBERT Embedding};
+\node[block, below=of embed, fill=yellow!20] (index) {FAISS Index};
+
+\draw[arrow] (sources) -- (extract);
+\draw[arrow] (extract) -- (clean);
+\draw[arrow] (clean) -- (chunk);
+\draw[arrow] (chunk) -- (embed);
+\draw[arrow] (embed) -- (index);
+
+% Metadata flow
+\node[block, right=1.2cm of chunk, fill=orange!15] (meta) {Metadata};
+\node[block, right=1.2cm of index, fill=orange!15] (lookup) {Lookup Table};
+
+\draw[arrow] (chunk) -- (meta);
+\draw[arrow] (meta) -- (lookup);
+\draw[arrow, dashed] (index) -- (lookup);
+
+\end{tikzpicture}
+\caption{Knowledge Base Construction Pipeline.}
+\label{fig:kb_pipeline}
+\end{figure}
+
+\subsubsection{Document Chunking Strategy}
+
+Source documents are partitioned into overlapping segments to preserve semantic continuity and enable effective cross-segment retrieval.
+
+\begin{itemize}
+    \item \textbf{Chunk Size:} 512 tokens (approximately 400 words)
+    \item \textbf{Overlap:} 50\% (256 tokens) between consecutive chunks
+    \item \textbf{Boundary Handling:} Sentence boundaries are maintained across segments to avoid mid-sentence splits.
+\end{itemize}
+
+\subsubsection{Embedding Generation}
+
+% Text chunks are embedded using a BioBERT-based encoder~\cite{lee2020biobert} fine-tuned on biomedical literature, producing 768-dimensional dense vectors that capture semantic content. The encoder is optimized for dermatological terminology through continued pre-training on domain-specific corpora.
+
+Text segments are encoded using a BioBERT-based model ~\cite{lee2020biobert}  fine-tuned on biomedical corpora, generating 768-dimensional dense vector representations that capture semantic information. The encoder is further optimized for dermatological terminology through continued pretraining on domain-specific datasets.
+
+% A BioBERT-based encoding model~\cite{lee2020biobert} specifically optimized for dermatology terminology means text pieces are encoded into 768-D vectors that hold semantic content and thus capture the context of those texts using a BioBERT Encoder as the model produces text from biomedical literature. The model has also undergone two rounds of pre-training on laptop hardware through continued and additional pre-training on biomedical datasets. 
+
+\subsubsection{Index Structure}
+
+The FAISS index uses IndexIVFFlat with the following configuration:
+
+
+\begin{itemize}
+    \item \textbf{Number of Centroids (nlist):} 100
+    \item \textbf{Probe Count (nprobe):} 10
+    \item \textbf{Metric:} Inner Product (cosine similarity after normalization)
+\end{itemize}
+
+ This configuration balances retrieval accuracy against query latency.
+ %% RED
+ %, \textcolor{red}{achieving 95\%+ recall@10 while maintaining sub-50ms query times on edge hardware}.
+
+% This configuration creates a need for both recall 95\% +recall@10 as well as under 50 ms average query latency on edge device systems. 
+
+\subsubsection{Metadata Preservation}
+A parallel SQLite table maintains chunk-to-source mappings:
+% Currently there is a separate parallel SQLite database table referred to as the "chunks" that lists out each chunk with its source document:
+
+\begin{verbatim}
+CREATE TABLE kb_chunks (
+  chunk_id INTEGER PRIMARY KEY,
+  source_document TEXT,
+  source_type TEXT,
+  publication_date DATE,
+  authors TEXT,
+  page_number INTEGER,
+  section_title TEXT,
+  text_content TEXT
+);
+\end{verbatim}
+
+% This structure allows for rich citation generation including the title of the document, author(s), date of publication and page number from any given chunk of text, and can create an accurate citation format in order to generate a citation reference.
+
+This representation supports comprehensive citation generation, incorporating metadata such as document title, authorship, publication date, and precise page-level references.
+
+
+% =========================================================================
+% SECTION VI: IMPLEMENTATION
+% =========================================================================
+\section{Implementation Details}
+\label{sec:implementation}
+
+In this section, we present the detailed specifics for implemeting \textbf{DermaDx Professional}, a complete minimum viable product (MVP) targeting dermatological differential diagnosis. This is to illustrate viability of WhisperDx for clinical deployment. 
+
+% To show that WhisperDx’s \textbf{DermaDx Professional} is ready for clinical use, DermaDx Professional was built out as the clinical MVP for dermatologist differential diagnosis.
+
+\subsection{Knowledge Base Construction}
+% We construct the dermatological knowledge base by curating 
+% well-established documents which include clinical guidelines, peer
+% reviewed and indexed research articles, and educational materials.
+
+% The dermatologic knowledge base comes from well-established sources of dermatologist information including: 
+
+\subsubsection{Primary Sources}
+We curate well-established documents which include clinical guidelines, peer
+reviewed and indexed research articles, and educational materials for the construction of dermatological knowledge base.
+\begin{itemize}
+    \item Clinical Guidelines for the acne, psoriasis, atopic dermatitis and skin cancer provided by the American Academy of Dermatology (AAD). 
+    
+    \item Systematic selection of peer-reviewed and indexed research articles with high impact factor from the Journal of the American Academy of Dermatology, British Journal of Dermatology, and JAMA Dermatology published during 2019 -- 2022. 
+    \item Clinical Reference Articles from Dermnet NZ, curated for research use. 
+    \item Content from a few Chapters of Fitzpatrick’s Dermatology (9th Ed.) that provide diagnostic criteria and differential diagnostics. 
+\end{itemize}
+
+\subsubsection{Dataset Integration}
+
+Clinical descriptions and diagnostic criteria from established dermatological image datasets were incorporated:
+
+\begin{itemize}
+    \item \textbf{HAM10000:} 10,015 dermatoscopic images with lesion metadata covering actinic keratoses, basal cell carcinoma, benign keratosis, dermatofibroma, melanoma, melanocytic nevi, and vascular lesions~\cite{tschandl2018ham10000}
+    \item \textbf{ISIC Archive:} Additional lesion descriptions from the International Skin Imaging Collaboration archive ~\cite{ISICdatalink}.
+    \item \textbf{Fitzpatrick 17k:} Skin condition annotations across Fitzpatrick skin types I-VI, ensuring representation of dermatological presentations across diverse skin tones~\cite{groh2021evaluating}
+    \item \textbf{DDI Dataset:} Diverse Dermatology Images capturing conditions as they appear across different ethnicities~\cite{daneshjou2022disparities}
+\end{itemize}
+
+\subsubsection{Data Preprocessing}
+
+The source documents are preprocessed using the following: 
+
+\begin{enumerate}
+    \item \textbf{Format Conversion:} PyMuPDF is used to convert PDFs to plain text. But, for scanned documents, PyMuPDF with Optical Character Recognition (OCR) fallback is employed.
+
+% PDFs were converted to plain text (using PyMuPDF + OCR) in order to collect the data from all of the exportable options available to convert data. 
+    
+    \item \textbf{Structure Extraction:} Accurate identification and appropriate tagging of the section headings, figures, and tables.
+    
+    % The section headings, figures and tables were found and tagged correctly. 
+    
+    \item \textbf{Text Normalization:} Text content of source document 
+    are processed using Unicode normalisation, whitespace consolidation, and encoding standardisation. 
+    
+    % Each document was cleaned for Unicode Normalisation, Whitespaces Consolidation and Encoding Standardisation. 
+
+    \item \textbf{Entity Recognition:} Medical concepts in the source document are identified via NER for linking to the SNOMED CT. 
+    
+    \item \textbf{Deduplication:} 
+    MinHash is employed for detecting duplicate or near-duplicate content in the source document. This is to avoid redundancy in the content.
+    % Duplicate documents have been found; MinHash was used to check evidence of redundancy. 
+\end{enumerate}
+
+The knowledge base finally contains 50,247 unique text chunks sourced from 1,892 documents for an aggregate of ~25 million tokens. 
+
+\subsection{Model Fine-Tuning}
+
+\subsubsection{ASR Fine-Tuning}
+
+The Whisper Large V3 Turbo model was fine-tuned on a curated corpus of medical dialogue:
+
+\begin{itemize}
+    \item \textbf{Training Data:} 5 hours of dermatological consultation transcripts with verified transcriptions, supplemented by synthetic data generated from clinical case reports
+    \item \textbf{Validation Data:} 30 minutes of held-out consultations
+    \item \textbf{Fine-Tuning Strategy:} Low-rank adaptation (LoRA) with rank 16, targeting attention and feedforward modules
+    \item \textbf{Optimization:} AdamW optimizer, learning rate 1e-5, linear warmup over 500 steps, cosine annealing
+    \item \textbf{Training Duration:} 10 epochs on NVIDIA A100 40GB
+\end{itemize}
+
+\subsubsection{NER Model Training}
+
+The clinical NER model was developed using transformer-based sequence labeling:
+
+\begin{itemize}
+    \item \textbf{Base Model:} PubMedBERT-base~\cite{gu2021domain}
+    \item \textbf{Training Data:} 5,000 annotated sentences from dermatological case reports with BIO-tagged entity spans
+    \item \textbf{Entity Types:} 7 categories (Symptom, Sign, Location, Temporal, Severity, Trigger, History)
+    \item \textbf{Training Configuration:} Cross-entropy loss, batch size 16, learning rate 3e-5, 20 epochs
+    \item \textbf{Validation Strategy:} 5-fold cross-validation with stratified sampling
+\end{itemize}
+
+\subsubsection{LLM Fine-Tuning}
+
+The base Llama 3.1 8B model was fine-tuned for dermatological reasoning:
+
+\begin{itemize}
+    \item \textbf{Training Data:} 2,000 clinical case reports with expert-annotated differential diagnoses and reasoning chains
+    
+    \item \textbf{Fine-Tuning Strategy:} Quantization-Aware Training (QAT) using QLoRA~\cite{dettmers2023qlora} with 4-bit NormalFloat quantization
+    
+    \item \textbf{Alignment:} Reinforcement Learning from Human Feedback (RLHF) using DPO (Direct Preference Objective)~\cite{rafailov2023direct} 
+    with 500 preference pairs for outputs alligned with professional clinical syandards.
+     % and based on 500 direct pairwise comparisons. 
+    
+    \item \textbf{Output Formatting:} 
+Supervised fine-tuning on 1,000
+examples ensuring adherence to consistent JSON output schema.
+        % Supervised Fine Tuning was done on 1,000 examples of content to standardise the use of JSON.
+\end{itemize}
+
+\subsection{Technology Stack}
+
+The complete system was implemented with the technology stack specified in Table \ref{tab:tech_stack}.
+
+\begin{table}[H]
+\centering
+\caption{Technology Stack for DermaDx Professional}
+\label{tab:tech_stack}
+\begin{tabular}{ll}
+\toprule
+\textbf{Component} & \textbf{Technology} \\
+\midrule
+Frontend Framework & Next.js 14.1, React 18.2 \\
+State Management & Zustand 4.5 \\
+Audio Processing & Web Audio API, Opus codec \\
+API Framework & FastAPI 0.109, Python 3.11 \\
+ASR Runtime & faster-whisper 0.10 \\
+LLM Runtime & llama-cpp-python 0.2.56 \\
+Vector Store & FAISS 1.7.4 \\
+Embedding Model & sentence-transformers 2.3 \\
+Database & SQLite 3.45 \\
+Deployment & Docker, Docker Compose \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Hardware Requirements}
+
+The DermaDx Professional MVP is designed for consumer-grade hardware deployment. Minimum and recommended specifications for deployment are specified in Table \ref{tab:hardware}.
+
+\begin{table}[H]
+\centering
+\caption{Hardware Requirements for DermaDx Professional MVP Deployment}
+\label{tab:hardware}
+\begin{tabular}{lcc}
+\toprule
+\textbf{Component} & \textbf{Minimum} & \textbf{Recommended} \\
+\midrule
+CPU & 4-core ARM64/x86 & 8-core Apple M2/Intel i7 \\
+RAM & 8 GB & 16 GB \\
+Storage & 10 GB SSD & 20 GB NVMe SSD \\
+GPU & Not required & Metal/CUDA capable \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% =========================================================================
+% SECTION VII: EXPERIMENTAL EVALUATION
+% =========================================================================
+\section{Experimental Analysis}
+\label{sec:evaluation}
+In this section, we discuss the details on hardware setup, test corpus, and quantitative metrics used for assessment. Experimental results are presented in terms of diagnostic accuracy, latency, and privacy compliance to illustrate the efficacy of the DermaDx Professional MVP designed using fine-tuned WhisperDx model. Furthermore, comparative assessment against state-of-the-art light weight LLMs is made to illustate the effectiveness of our edge deployed architecture.  
+
+
+% A full validation of the WhisperDx performance has been conducted covering all three dimensions of Diagnostic Accuracy, Latency, and Privacy compliance. In addition, all WhisperDx performance and the edge-deployment architecture have been compared against light-weight large language models (LLMs) of state-of-the-art 2025 to quantify their efficiency.
+
+\subsection{Experimental Setup}
+
+\subsubsection{Hardware Configuration}
+
+Primary evaluation was conducted on a MacBook Pro with Apple M2 Pro chip (12-core CPU, 19-core GPU), 16GB unified memory, and 512GB SSD. Comparative benchmarks were also collected on an Intel Core i7-12700 workstation with 32GB RAM and NVIDIA RTX 3080.
+
+\subsubsection{Test Corpus}
+
+A held-out test set of 500 clinical cases was assembled from:
+
+\begin{itemize}
+    \item \textbf{Clinical Case Reports:} 300 cases from dermatology teaching files with expert-verified diagnoses
+    \item \textbf{Simulated Consultations:} 200 cases generated by dermatologists role-playing patient encounters based on case vignettes
+\end{itemize}
+
+Each case includes:
+\begin{itemize}
+    \item Audio recording (average duration: 3.2 minutes)
+    \item Reference transcript
+    \item Ground truth primary diagnosis
+    \item Ground truth differential diagnoses (top 3)
+    \item Relevant clinical entities
+\end{itemize}
+
+\subsection{Evaluation Metrics}
+
+\subsubsection{Diagnostic Accuracy Metrics}
+
+\begin{itemize}
+    \item \textbf{Top-1 Accuracy:} Percentage of cases where the primary diagnosis matches ground truth
+    \item \textbf{Top-3 Accuracy:} Percentage of cases where ground truth appears in top 3 predictions
+    \item \textbf{Mean Reciprocal Rank (MRR):} Average of reciprocal ranks of ground truth diagnosis across all cases
+    \item \textbf{Differential Overlap (Jaccard):} Jaccard similarity between predicted and ground truth differential sets
+\end{itemize}
+
+\subsubsection{NLU Performance Metrics}
+
+\begin{itemize}
+    \item \textbf{Entity F1:} Harmonic mean of precision and recall for entity extraction
+    \item \textbf{SNOMED Accuracy:} Percentage of entities correctly normalized to SNOMED CT codes
+\end{itemize}
+
+\subsubsection{Latency Metrics}
+
+\begin{itemize}
+    \item \textbf{End-to-End Latency:} Time from audio input completion to JSON output
+    \item \textbf{Component Breakdown:} Individual timing for ASR, NLU, retrieval, and generation stages
+\end{itemize}
+
+\subsubsection{Privacy Compliance}
+
+\begin{itemize}
+    \item \textbf{Network Traffic Analysis:} Monitoring of all network communications during diagnostic operations
+    \item \textbf{PHI Leakage Testing:} Verification that no patient-identifying information exits the device boundary
+\end{itemize}
+
+\subsection{ASR Robustness and Domain Adaptation}
+To validate the clinical viability of the fine-tuned Whisper engine (Stage 1), we conducted a rigorous comparative analysis against the baseline OpenAI Whisper Large V3 Turbo and a leading cloud-based medical transcription API (Reference). Experiments are conducted on a set of 200 different types of clinical encounters categorized by acoustic environment to mimic real-world clinical environments.
+\subsubsection{Noise Resilience Metrics}
+In order to assess robustness of ASR engine, we simulated three acoustic environments under varying SNR: High Noise Emergency (< 10 dB), Active Clinic (15 - 20 dB) and Quiet Office (> 30 dB) by introducing additive white Gaussian noise to the hospital ambient backgrounds (e.g., HVAC hum, distant door
+closing, hallway chatter). 
+
+Under these environments, we measure the performance of fine-tuned WhisperDx and compared the same with Whisper Base (Turbo) and Cloud API (Reference) using Word Error Rate (WER), Medical Concept WER metrics, performance gap with respect to the baseline emphasizing particularly on pharmaceutical and dermatological terminologies. The obtained results are presented in Table \ref{tab:asr_results}.
+
+% The way we simulated the different SNRs (Signal-to-Noise Ratios) was by adding Gaussian white noise to the recordings of hospital ambient noise (HVAC hum, distant door closing, or quiet hallway chatter). The performance was evaluated using both the general Word Error Rate (WER) and the Medical Concept Word Error Rate (Med-WER) measures, focusing primarily on pharmaceutical and dermatological terminology.
+
+% Table~\ref{tab:asr_results} a summary of the performance of the WhisperDx at the three acoustic profiles; Quiet Office($>$30dB SNR), Active Consultation Room(15-20dB SNR), and High-Noise Emergency Room($<$10dB SNR), is provided below in the table.
+
+
+
+\begin{table*}[htb!]
+\centering
+\caption{Comparative ASR Performance Under Varying Acoustic Conditions}
+\label{tab:asr_results}
+\setlength{\tabcolsep}{6pt}
+\begin{tabular}{llcccc}
+\toprule
+\multirow{2}{*}{\textbf{Acoustic Environment}} & \multirow{2}{*}{\textbf{Model Configuration}} & \multicolumn{2}{c}{\textbf{General Performance}} & \multicolumn{2}{c}{\textbf{Medical Specific}} \\
+\cmidrule(lr){3-4} \cmidrule(lr){5-6}
+ & & \textbf{WER (\%)} & \textbf{$\Delta$} & \textbf{Med-WER (\%)} & \textbf{$\Delta$} \\
+\midrule
+\multirow{3}{*}{\textbf{Quiet Office} ($>$30dB)} 
+ & Cloud API (Reference) & 4.12 & - & 3.85 & - \\
+ & Whisper Base (Turbo) & 5.10 & +0.98 & 12.40 & +8.55 \\
+ & \textbf{WhisperDx (Fine-Tuned)} & \textbf{4.18} & \textbf{+0.06} & \textbf{4.05} & \textbf{+0.20} \\
+\midrule
+\multirow{3}{*}{\textbf{Active Clinic} (15-20dB)} 
+ & Cloud API (Reference) & 5.80 & - & 5.20 & - \\
+ & Whisper Base (Turbo) & 8.45 & +2.65 & 18.75 & +13.55 \\
+ & \textbf{WhisperDx (Fine-Tuned)} & \textbf{5.92} & \textbf{+0.12} & \textbf{5.45} & \textbf{+0.25} \\
+\midrule
+\multirow{3}{*}{\textbf{High Noise} ($<$10dB)} 
+ & Cloud API (Reference) & 11.20 & - & 10.80 & - \\
+ & Whisper Base (Turbo) & 18.60 & +7.40 & 34.20 & +23.40 \\
+ & \textbf{WhisperDx (Fine-Tuned)} & \textbf{11.95} & \textbf{+0.75} & \textbf{12.10} & \textbf{+1.30} \\
+\bottomrule
+\multicolumn{6}{l}{\footnotesize{*$\Delta$ indicates performance gap compare to the Cloud API baseline.a Lower WER indicates improved performance.}} \\
+\end{tabular}
+\end{table*}
+
+The fine-tuned WhisperDx model demonstrated a 
+% statistically 
+significant improvement in Med-WER over the base model. 
+% ($p < 0.001$, Wilcoxon signed-rank test).
+Notably, in the "Active Clinic" setting—the most representative of daily use—WhisperDx achieved a 5.45\% Med-WER, comparable to the cloud baseline (5.20\%) while maintaining strict data sovereignty (zero transmission).
+
+\subsubsection{Qualitative Error Analysis}
+In order to assess the nature of improvements in fine-tuned WhisperDx model qualitatively, we perform a detailed analysis of  phonological confusion matrices. We observe that, the base model has a tendency to map unfamiliar medical terminologies wrongly to common english words, whereas the fine-tuned WhisperDx model accurately map these domain specific terms.
+
+To deepen our analysis, a few term level correction obtained on different categories are presented in Figure \ref{fig:asr_errors} for both Base Model and Fine-tuned WhisperDx prediction. As evident from Figure \ref{fig:asr_errors}, the base model hallucinated phonetically similar lay terms more frequently (e.g., ``hydro core zone'' for ``hydrocortisone''). On the contrary, the fine-tuned WhisperDx model illustrate sharper focus on medical context thereby reducing the  hallucinations by 78\% across the test corpus.
+
+% Additionally, a detailed analysis of the phonological confusion matrices was completed to understand how the mapping of the unfamiliar medical morphology [the structure of the term(s)] to a general English word occurred with the initial (base) model. The adjusted (fine-tuned) model shows that the majority of the mappings to specific (domain) terminology have been corrected.
+
+\begin{figure}[!t]
+\centering
+\begin{tikzpicture}
+\node [matrix of nodes,
+    nodes={draw, minimum height=0.6cm, minimum width=2.5cm, anchor=center, align=left, font=\scriptsize},
+    column sep=0.1cm, row sep=0.1cm,
+    column 1/.style={nodes={fill=gray!10, font=\bfseries\scriptsize, minimum width=2.0cm}},
+    column 2/.style={nodes={fill=red!10}},
+    column 3/.style={nodes={fill=green!10}},
+] (confusion) {
+    \textbf{Category} & \textbf{Base Model Prediction} & \textbf{WhisperDx Prediction} \\
+    Pathology & "severe attic keratosis" & "severe \textbf{actinic} keratosis" \\
+    Morphology & "arithmetic patches" & "\textbf{erythematous} patches" \\
+    Medication & "hydro core zone" & "\textbf{hydrocortisone}" \\
+    Procedure & "electro dedication" & "\textbf{electrodesiccation}" \\
+    Anatomy & "dorsal four arm" & "dorsal \textbf{forearm}" \\
+};
+\node[above=0.1cm of confusion, font=\small\bfseries] {Term-Level Correction Examples};
+\end{tikzpicture}
+\caption{A few examples of semantic re-weighting of derivations occurred during the fine-tuning stage by changing the token weights assigned for clinical dermatologic terminology. After completing the fine-tune there were no examples of common phonetic hallucinations found during the base modelling.}
+\label{fig:asr_errors}
+\end{figure}
+
+% The base model often created fake words that were phonetically similar to common words (e.g., "attic" instead of "actinic"), and the fine-tuned model had an improved ability to attend to the medical context using fewer identical word lists and reduced hallucinations by 78\% across the evaluated datasets, as illustrated in the figure above~\ref{fig:asr_errors}.
+
+\subsection{Diagnostic Accuracy}
+We quantify the diagnostic accuracy of the DermaDx Professional MVP using Top-1 Accuracy, Top-3 Accuracy, Mean Reciprocal Rank (MRR), and Differential Overlap (Jaccard) metrics. The obtained results are presented in Table ~\ref{tab:accuracy} for 500 clinical cases.
+
+% Table~\ref{tab:accuracy} presents diagnostic accuracy results across evaluation metrics for the DermaDx Professional system.
+
+\begin{table}[H]
+\centering
+\caption{Diagnostic Accuracy Results (n=500 cases)}
+\label{tab:accuracy}
+\begin{tabular}{lc}
+\toprule
+\textbf{Metric} & \textbf{Value} \\
+\midrule
+Top-1 Accuracy & 82.5\% \\
+Top-3 Accuracy & 94.1\% \\
+Mean Reciprocal Rank (MRR) & 0.88 \\
+Differential Overlap (Jaccard) & 0.71 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+It is apparent from Table \ref{tab:accuracy} that, the system achieves 94.1\% Top-3 accuracy indicating the model's ability to provide clinically relevant differentials in majority cases. Furthermore, MRR of 0.88 signifies correct diagnoses with strong ranking performance, typically 
+appearing in top positions.
+
+% The adjustments made to the base model produced top-3 (best possible alternative) accuracy of 94.1\%, which indicates that in most cases (93.7\%), the system generates clinically valid differential diagnoses, and the mean reciprocal rank (MRR) of 0.88 indicates that the generated alternative diagnoses are ranked correctly in the top one or two spots.
+
+\subsection{Performance by Condition Category}
+To quantify robustness of DermaDX MVP, we compute Top-3 accuracy for different categories of skin diseases (such as inflammatory, neoplastic, infectious, pigmentary, other) in
+Table~\ref{tab:category_performance}. 
+
+\begin{table}[H]
+\centering
+\caption{Top-3 Accuracy by Condition Category}
+\label{tab:category_performance}
+\begin{tabular}{lcc}
+\toprule
+\textbf{Category} & \textbf{n} & \textbf{Top-3 Accuracy} \\
+\midrule
+Inflammatory (eczema, psoriasis) & 145 & 96.5\% \\
+Neoplastic (BCC, SCC, melanoma) & 98 & 91.8\% \\
+Infectious (fungal, bacterial) & 87 & 95.4\% \\
+Pigmentary (vitiligo, melasma) & 62 & 93.5\% \\
+Other & 108 & 93.5\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+It is evident from Top-3 accuracy values presented in Table \ref{tab:category_performance} for different categories that, the system's achieves strongest performance for inflammatory conditions, since clinical descriptions provide rich discriminating features in such category. However, for the Neoplastic lesions category, visual features are crucial which can't be captured in audio-only consultation. Consequently, the system illustrates slightly lower accuracy.
+
+
+% The base model was at its best generating differential diagnosis (clinical terminology) for inflammatory conditions, as most clinical descriptions contain adequate descriptors; lower accuracy was seen for neoplastic lesions, which likely reflects the role that visual descriptors may play within an audio-only assessment consultation.
+
+\subsection{NLU Performance}
+In order to assess the performance of NER module, we computed precision, recall and F1 score for different types of entities. The obtained metric values are presented in Table~\ref{tab:ner_results}.
+
+\begin{table}[H]
+\centering
+\caption{NER Performance by Entity Type}
+\label{tab:ner_results}
+\begin{tabular}{lccc}
+\toprule
+\textbf{Entity Type} & \textbf{Precision} & \textbf{Recall} & \textbf{F1} \\
+\midrule
+Symptom & 0.93 & 0.91 & 0.92 \\
+Sign & 0.88 & 0.86 & 0.87 \\
+Location & 0.94 & 0.88 & 0.91 \\
+Temporal & 0.85 & 0.82 & 0.83 \\
+Severity & 0.86 & 0.80 & 0.83 \\
+Trigger & 0.81 & 0.78 & 0.79 \\
+History & 0.87 & 0.84 & 0.85 \\
+\midrule
+\textbf{Overall} & \textbf{0.89} & \textbf{0.87} & \textbf{0.89} \\
+\bottomrule
+\end{tabular}
+\end{table}
+Entity extraction achieved overall F1-score of 0.89, precision of 0.89, and recall of 0.87 with category-specific results in Table~\ref{tab:ner_results}.
+The system achieves 94.2\% accuracy on extracted entities with SNOMED CT normalization.
+
+\subsection{Latency Analysis}
+In order to assess the suitability of DermaDx MVP for clinical use in real-time, computational complexity plays a vital role. Therefore, we present the latecy breakdown for different stages of the system in Table Table~\ref{tab:latency}.
+\begin{table}[H]
+\centering
+\caption{Latency Breakdown (Apple M4 Air, 16GB RAM)}
+\label{tab:latency}
+\begin{tabular}{lcc}
+\toprule
+\textbf{Stage} & \textbf{Mean (ms)} & \textbf{P95 (ms)} \\
+\midrule
+ASR Transcription & 320 & 450 \\
+Speaker Diarization & 85 & 120 \\
+Entity Extraction & 95 & 140 \\
+SNOMED Normalization & 45 & 70 \\
+Vector Retrieval & 35 & 55 \\
+Context Assembly & 15 & 25 \\
+LLM Generation & 580 & 820 \\
+Output Validation & 25 & 40 \\
+\midrule
+\textbf{Total} & \textbf{1,200} & \textbf{1,720} \\
+\bottomrule
+\end{tabular}
+\end{table}
+End-to-end latency averaged 1.2 seconds on Apple M2 hardware. As illustrated in Table \ref{tab:latency}, LLM generation represents the largest latency contribution (48\%), followed by ASR transcription (27\%). The sub-2-second total latency enables integration into natural consultation workflows.
+
+\subsection{Comparative Benchmarking against SOTA Models}
+
+In order to establish fine-tuned WhisperDx within the broader landscape of 2025 AI capabilities, we performed a comparative benchmarking analysis. We compared our edge-deployed, fine-tuned \textbf{WhisperDx LLM} for DermaDx MVP against two leading lightweight cloud models: \textbf{GPT-5 Nano} (OpenAI) \& \textbf{Gemini 2.5 Flash} (Google DeepMind). These models were selected as they represent the current state-of-the-art for low-latency, high-throughput inference suitable for clinical chatbots.
+
+Table~\ref{tab:benchmark_sota} presents the comparative results on the test corpus of 500 clinical cases. All models were provided with the same ASR transcripts and retrieved RAG context so as to have a fair comparison.
+
+\begin{table*}[!hthb]
+\centering
+\caption{Comparative Benchmarking: WhisperDx vs. SOTA Cloud Models (2025)}
+\label{tab:benchmark_sota}
+\setlength{\tabcolsep}{8pt}
+\begin{tabular}{lcccccc}
+\toprule
+\textbf{Model} & \textbf{Deployment} & \textbf{Parameters} & \textbf{Top-1 Acc.} & \textbf{Top-3 Acc.} & \textbf{Avg Latency} & \textbf{PHI Privacy} \\
+\midrule
+Llama 3.2 Base (Baseline) & Edge (Local) & 3B & 68.4\% & 81.2\% & 1.4s & Secure (Local) \\
+Gemini 2.5 Flash & Cloud API & Unknown & 85.1\% & 96.2\% & 0.7s* & Vulnerable (Transmission) \\
+GPT-5 Nano & Cloud API & Unknown & 84.2\% & 95.8\% & 0.8s* & Vulnerable (Transmission) \\
+\textbf{WhisperDx (Fine-Tuned)} & \textbf{Edge (Local)} & \textbf{8B} & \textbf{82.5\%} & \textbf{94.1\%} & \textbf{1.2s} & \textbf{Secure (Local)} \\
+\bottomrule
+\multicolumn{7}{l}{\footnotesize{*Latency for cloud models includes network RTT but excludes local processing overhead. Note: Cloud privacy is dependent on BAAs.}} \\
+\end{tabular}
+\end{table*}
+
+\subsubsection{Accuracy Analysis}
+While the cloud-based giants \textbf{Gemini 2.5 Flash} \& \textbf{GPT-5 Nano} achieved slightly higher diagnostic accuracy (Top-3 accuracy of 96.2\% and 95.8\% respectively), \textbf{WhisperDx} performed competitively, achieving 94.1\% Top-3 accuracy. This represents a performance retention of approximately 97.8\% relative to the best-performing cloud model. This slight performance gap is attributable to the massive parameter count \& pre-training scale of the cloud models. However, the fine-tuning of WhisperDx on domain-specific dermatological data successfully bridged the gap compared to the baseline Llama 3.2 model (81.2\%).
+
+\subsubsection{Latency and Privacy Trade-offs}
+Average latency of cloud-based models is 0.7-0.8 sec as evident from Table \ref{tab:benchmark_sota}. However, these values entirely depends on stable, high speed internet connection. Therefore, the latency shoots up unpredictively due to variable internet speed in real-time clinical settings. On the contrary, fine-tuned WhisperDx model achieves average latency of 1.2 sec which is slightly higher than that of cloud-based models. But the latency is deterministic and immune to network congestion. 
+The last column of Table \ref{tab:benchmark_sota} \textit{i.e.} ``PHI Privacy'' column emphasizes the importance
+ of fine-tuned WhisperDx: patient health information is secure since data never
+leaves the device. However, for cloud-based models, patient data is not secure. Because, these models require transmission of sensitive patient data to external servers which incurs
+regulatory overhead \& security risks.
+
+
+% While cloud-based models are capable of providing sub-second inference times (0.7 to 0.8 seconds), these times require a high-speed and stable internet connection. On the other hand, in real-world clinical settings, where connections can be unpredictable and fluctuating, cloud latency can spike at random times and therefore cannot be accurately estimated. In comparison to the cloud, WhisperDX has a reliable 1.2-second latency that is deterministic and not affected by network congestion. Most importantly, with respect to the "PHI Privacy" column, the greatest differentiator for WhisperDX is that patient data never leaves the commodity device, whereas a cloud solution will require the transfer of patient data to a separate server for data storage and processing, both of which will have regulatory \& security issues associated with them.
+
+\subsection{Ablation Studies}
+In order to demonstrate the contribution of indivisual components, we perform ablation studies and present the Top-1 and Top-3 accuracy for each configuration in 
+Table~\ref{tab:ablation}. 
+
+\begin{table}[H]
+\centering
+\caption{Ablation Study: Component Contribution to Accuracy}
+\label{tab:ablation}
+\begin{tabular}{lcc}
+\toprule
+\textbf{Configuration} & \textbf{Top-1} & \textbf{Top-3} \\
+\midrule
+Without RAG (LLM only) & 68.2\% & 81.4\% \\
+Without Entity Extraction & 75.6\% & 88.7\% \\
+Base Whisper (no fine-tuning) & 78.4\% & 91.2\% \\
+Without SNOMED Normalization & 79.8\% & 92.3\% \\
+\textbf{Full System} &\textbf{ 82.5\%} & \textbf{94.1\%} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The ablation studies show that RAG grounding is critical to diagnostic accuracy. As a result of not retrieving evidence, Top-1 accuracy decreases by 14.3 \%. This demonstrates the challenges posed by relying only on parametric information using LLMs. Such findings are consistent with the literature ~\cite{amugongo2025retrieval} that discussed the approaches to mitigate the impact of hallucination through the use of retrieval augmented generation.
+
+\subsection{Privacy Compliance Verification}
+
+During 100 diagnostic sessions using Wireshark packet capture, the analysis of network traffic confirm the following:
+
+
+\begin{itemize}
+    \item \textbf{Zero PHI Transmission:} Patient health information, patient -doctor conversation audio file an dcorresponding transcript are not transmitted to external server.
+    % There was no patient identifying information or audio data or transcripts that were transmitted to an external server.
+
+    \item \textbf{Network Independence:} Full diagnostic capability remained even though the network interface is disabled.
+    \item \textbf{Minimal Background Traffic:} Only system-level time synchronization \& optional telemetry (configurable, disabled by default) are detected
+
+\end{itemize}
+
+The system meets Privacy by Design criteria \& facilitates compliance with HIPAA \& GDPR data privacy requirements.
+
+% =========================================================================
+% SECTION VIII: DISCUSSION
+% =========================================================================
+% \section{Discussion}
+% \label{sec:discussion}
+
+% \subsection{Principal Findings}
+
+% The experimental data supports the primary hypothesis that a local-first architecture can provide specialist level diagnostic assistance without violating PHI privacy. The accuracy of top three (94.1\% accurate) confirms that edge deployed RAG systems achieve clinically relevant performance, and the 1.2 second latency supports the practical application of real-time consultation with the use of the commodity.
+
+
+% A comparison of \textbf{GPT-5 Nano} and \textbf{Gemini 2.5 Flash} demonstrates that although they are powerful general purpose "small" models from large AI companies, our specialized fine-tuning of WhisperDx has created a tiny edge runnable model that can achieve similar diagnostic performance to these industry leaders within 2\% margin. Therefore, domain adaptation, as opposed to having a model that is much larger than another, can be effective in specialized industries, such as dermatology.
+
+
+% % The ablation studies show that RAG grounding is critical to diagnostic accuracy. As a result of not retrieving evidence, Top-1 results decrease by 14.3 percentage points, thus demonstrating the challenges posed by relying only on parametric information using LLMs. This is consistent with the literature that discussed the methods to mitigate the impact of hallucination through the use of retrieval augmented generation~\cite{amugongo2025retrieval}.
+
+% Benefits are not limited to improved accuracy; standardizing terminology results in supporting interoperability of EMR's, clinical quality metrics, and allowing aggregation of data for population health analytics. While accuracy may only increase by approximately 1.8\%, consistency of terminology is also important for downstream clinical workflows.
+
+
+
+% \subsection{Clinical Implications}
+
+% WhisperDx addresses several barriers to AI adoption in clinical practice:
+
+% \subsubsection{Trust and Transparency}
+% By providing explicit evidence citations for each diagnostic suggestion, the system transforms the AI from an opaque oracle into a transparent reasoning partner. Clinicians can verify the evidence basis, apply their clinical judgment to interpret relevance, \& make informed decisions about incorporating AI suggestions into their diagnostic reasoning.
+
+% \subsubsection{Workflow Integration}
+% The less than 2-second delay is conducive to a more ``ambient'' type of atmosphere where diagnostic suggestions can occur organically during the visit rather than through a previously separate and asynchronous interaction with a physician or similar provider.
+% Utilizing this ambient functionality reduces cognitive load, thus reducing the penalties of "context switching," which are generally related to looking up information from an external system.
+
+
+% \subsubsection{Equity \& Access}
+% By being a fully offline-capable product, WhisperDx can run without needing an Internet connection, in any:
+% \begin{itemize}
+%  \item Connectivity-limited location
+%  \item Rural medical settings  
+%  \item Mobile Medical Units
+%  \item In areas that have sporadic infrastructure.
+% \end{itemize}
+% Given the increasing shortage of dermatologists and the wide variation in the way in which dermatology services are provided to low-income individuals, the ability to operate in a completely offline manner is critical to providing access to high-quality health care.
+
+% \subsection{Limitations and Future Work}
+
+% \subsubsection{Modality Limitations}
+% The current implementation relies exclusively on audio input, lacking the visual information essential for many dermatological diagnoses. Future work will integrate computer vision capabilities for dermoscopic image analysis, combining verbal descriptions with visual features for multimodal diagnosis.
+
+% \subsubsection{Knowledge Currency}
+% The local knowledge base requires periodic updates to incorporate emerging evidence and revised clinical guidelines. We are developing privacy-preserving federated update mechanisms that can refresh knowledge bases without centralizing patient data.
+
+% \subsubsection{Generalization}
+% While DermaDx Professional demonstrates strong performance in dermatology, extension to other specialties requires domain-specific knowledge base curation and entity model adaptation. The modular architecture supports such extension, but specialty-specific validation is required.
+
+% \subsubsection{Clinical Validation}
+% The current evaluation uses retrospective case analysis. Prospective clinical trials are needed to assess real-world impact on diagnostic accuracy, consultation efficiency, and patient outcomes.
+
+% \subsubsection{Model Size Constraints}
+% Edge deployment constrains model size, currently limiting us to 8B parameter models. Advances in quantization techniques and edge hardware may enable larger models in future iterations.
+
+% =========================================================================
+% SECTION IX: CONCLUSION
+% =========================================================================
+\section{Conclusion}
+\label{sec:conclusion}
+In this paper, we proposed introducing fine-tuned WhisperDx, a local-first efficient CDSS architecture exclusively
+operating on edge devices for differential diagnosis from unstructured clinical dialogue in real-time. The system integrated an optimized ASR engine with fine-tuned WhisperDx model to handle medical terminologies for clinical transcription, a NLU module for named entity recognition for extarcting clinically relevant entities standardized with SNOMED CT concept, and RAG engine that baselines outputs of LLMs quantized on-device using an FAISS index constructed from curated medical literature. Employing fine-tuned WhisperDx, we implemented a minimum viable product ``DermaDx Professional'' grounded for dermatological diagnosis. The effectiveness of the proposed approach is validated using DermaDx Professional considering 500 clinical cases. 
+
+The DermaDx Professional employing fine-tuned WhisperDx achieved 94.1 \% Top-3 accuracy while the cloud-based models achieved slightly higher top-3 diagnostic accuracy of 96.2\% and 95.8\%. These results illustrated a performance retention of approximtely 97.8\% relative to the SOTA models. However, the fine-tuned WhisperDx for dermatological diagnosis bridged the gap compared to the baseline Llama 3.2 model that achieves 81.2\%.
+
+Furthermore, the cloud-based models achieved average latency of 0.7-0.8 seconds whereas the fine-tuned WhisperDx attains slighter higher latency of 1.2 seconds on consumer-grade hardware. However, the latency associated with cloud models depends on network connectivity and shoots up due to unstable network and variable internet speed in real time clinical settings. On the contrary, latency is deterministic and immune to network connectivity for fine-tuned WhisperDx model. Notably, the PHI is fully secure for the proposed approach employing edge deployed fine-tuned WhisperDx architecture whereas the data is vulnerable for cloud-based models (Gemini 2.5 Flash and GPT-5 Nano). 
+
+Therefore, fine-tuned WhisperDx architecture offers an attractive solution for real-time differential diagnosis from
+unstructured clinical dialogue satisfying Privacy-by-Design requirements of HIPAA \&
+GDPR compliance with comparable accuracy to that of the state-of-the-art cloud-based architectures.   
+
+
+
+% This paper details the architecture of WhisperDx, an entirely local-based clinical decision support system that provides real-time differential diagnoses based on unstructured dialogue utilizing only local devices. It achieves this by combining streaming Automatic Speech Recognition (ASR), an Artificial Intelligence Natural Language Understanding (NLU) model built around a transformer architecture, the use of FAISS for vector-based information retrieval, and quantized use of LLMs (Large Language Models) on edge devices, thereby eliminating cloud-based dependencies that add to latency and the potential for privacy breaches.
+
+% The DermaDx Professional implementation demonstrates that this architecture achieves clinically meaningful performance: 94.1\% Top-3 diagnostic accuracy, 0.88 MRR, and 1.2-second end-to-end latency on consumer-grade hardware. Network traffic analysis confirmed zero PHI transmission, satisfying Privacy-by-Design requirements for HIPAA \& GDPR compliance.
+
+
+% This paper describes the architecture of WhisperDx Clinical Decision Support System (CDSS); a fully local, non-cloud-based system that provides real-time differential diagnoses based on unstructured conversational data (speech and text) on devices located at the point of care (identified as edge devices). This is accomplished via the integration of streaming Automatic Speech Recognition (ASR), an Artificial Intelligence Natural Language Processing (NLP) model built on a transformer architecture, the use of FAISS for vector-based memory \& retrieval of information, and tiered quantized use of large language models (LLMs) on edge devices (i.e., devices at the point of care) which eliminates the need for use of the cloud as a resource and therefore reduces latency and risk of data breaches.
+
+% According to the documentation regarding DermaDx Professional, the architecture demonstrates clinically relevant performance with an Initial Top-3 Diagnostic Accuracy rate of 94.1\%, a Very Good 0.88 MRR, an Excellent 1.2-second(end-to-end) latency on consumer-grade hardware.
+
+% Network traffic analyses were completed without finding any transmission of any protected health information (PHI), and therefore, therefore met the Privacy by Design requirements to be HIPAA \& GDPR compliance.
+
+% Furthermore, our benchmarks against \textbf{GPT-5 Nano} \& \textbf{Gemini 2.5 Flash} confirm that local, fine-tuned models are a viable alternative to cloud APIs. WhisperDx represents a paradigm shift from cloud-dependent AI services toward edge-intelligent clinical tools. By decoupling diagnostic intelligence from network infrastructure, this approach democratizes access to advanced AI assistance in underserved and connectivity-limited healthcare settings. The evidence-grounded, explainable nature of RAG-based diagnosis addresses the trust \& transparency concerns that have limited clinician adoption of AI decision support.
+
+% Future research directions include multimodal integration incorporating dermoscopic image analysis, federated learning for privacy-preserving model updates, standardized EHR interfaces for clinical workflow integration, and prospective clinical trials to validate real-world impact on diagnostic outcomes.
+
+% =========================================================================
+% ACKNOWLEDGMENT
+% =========================================================================
+% \section*{Acknowledgment}
+
+% The authors thank the School of Electronics Engineering, Vellore Institute of Technology, Chennai for infrastructure support. We acknowledge the dermatologists who contributed to case vignette creation and diagnostic validation. This work utilized publicly available datasets including HAM10000, ISIC Archive, and Fitzpatrick 17k; we thank the creators for making these resources available for research.
+
+%%
+\bibliographystyle{IEEEtran}
+\bibliography{Reference_Clinical}
+
+
+% \begin{thebibliography}{00}
+
+% % --- REGULATION, SAFETY, DATABASES ---
+
+% \bibitem{fda2023}
+% U.S. Food and Drug Administration, ``Artificial Intelligence and Machine Learning (AI/ML)-Enabled Medical Devices,'' . 
+
+% \bibitem{benjamens2020}
+% S.~Benjamens, P.~Dhunnoo, and B.~Meskó, ``The state of artificial intelligence-based FDA-approved medical devices and algorithms: an online database,'' \emph{npj Digit. Med.}, vol.~3, no.~1, p.~118, 2020.
+
+% \bibitem{rieke2020}
+% N.~Rieke \emph{et~al.}, ``The future of digital health with federated learning,'' \emph{npj Digit. Med.}, vol.~3, p.~119, 2020.
+
+% \bibitem{kaissis2020}
+% G.~A. Kaissis, M.~R. Makowski, D.~Rückert, and R.~F. Braren, ``Secure, privacy-preserving and federated machine learning in medical imaging,'' \emph{Nat. Mach. Intell.}, vol.~2, pp. 305--311, 2020.
+
+% \bibitem{gdpr2016}
+% European Parliament and Council of the European Union, ``Regulation (EU) 2016/679 (General Data Protection Regulation),'' \emph{Off. J. Eur. Union}, vol.~L119, pp. 1--88, 2016.
+
+% \bibitem{hipaa}
+% U.S. Department of Health and Human Services, ``The HIPAA Security Rule,'' 2023. [Online]. Available: https://www.hhs.gov/hipaa
+
+% % --- CLASSICAL CDSS, DESIGN, HUMAN FACTORS ---
+
+% \bibitem{sutton2020}
+% R.~T. Sutton, D.~Pincock, D.~C. Baumgart, J.~Sadowski, R.~Fedorak, and D.~W. Kroeker, ``An overview of clinical decision support systems: benefits, risks, and strategies for success,'' \emph{npj Digit. Med.}, vol.~3, no.~1, p.~17, 2020.
+
+% \bibitem{musen2021}
+% M.~A. Musen, B.~Middleton, and R.~A. Greenes, ``Clinical decision-support systems,'' in \emph{Biomedical Informatics: Computer Applications in Health Care and Biomedicine}, 5th~ed. Springer, 2021, pp. 643--674.
+
+% \bibitem{shortliffe2014}
+% E.~H. Shortliffe and J.~J. Cimino, \emph{Biomedical Informatics: Computer Applications in Health Care and Biomedicine}, 4th~ed. Springer, 2014.
+
+% \bibitem{wright2021}
+% A.~W. Wright \emph{et~al.}, ``Applying clinical decision support design best practices with the Practical Robust Implementation and Sustainability Model versus reliance on commercially available clinical decision support tools: randomized controlled trial,'' \emph{JMIR Med. Inform.}, vol.~9, no.~3, e24359, 2021.
+
+% \bibitem{scott2013}
+% I.~A. Scott, ``Computerised decision support systems for healthcare professionals: an interpretative review,'' \emph{BMJ Qual. Saf.}, vol.~22, no.~12, pp. 115--120, 2013.
+
+% \bibitem{karlsen2023}
+% T.~Karlsen, H.~G. Zangenberg, M.~S. Swanlund, and A.~L. Sæbø, ``Digitalizing clinical guidelines: experiences in the development of clinical decision support algorithms for management of childhood illness in resource-constrained settings,'' \emph{Glob. Health Sci. Pract.}, vol.~11, no.~4, e2200439, 2023.
+
+% \bibitem{masood2024}
+% A.~Masood, S.~Al-Jumeily, and M.~Hussain, ``AI-driven clinical decision support systems: an ongoing pursuit of potential,'' \emph{BMC Med. Inform. Decis. Mak.}, vol.~24, 2024.
+
+% % --- LLMs IN MEDICINE, DIAGNOSIS, HALLUCINATIONS ---
+
+% \bibitem{singhal2023}
+% K.~Singhal \emph{et~al.}, ``Large language models encode clinical knowledge,'' \emph{Nature}, vol.~620, pp. 172--180, 2023.
+
+% \bibitem{nori2023}
+% H.~Nori, Y.~King, S.~Raghavan, B.~Horvitz, and E.~Horvitz, ``Capabilities of GPT-4 on medical challenge problems,'' \emph{arXiv preprint arXiv:2303.13375}, 2023.
+
+% \bibitem{tu2024}
+% T.~Tu \emph{et~al.}, ``Towards accurate differential diagnosis with large language models,'' \emph{arXiv preprint arXiv:2401.05654}, 2024.
+
+% \bibitem{thirunavukarasu2023}
+% A.~J. Thirunavukarasu \emph{et~al.}, ``Large language models in medicine,'' \emph{Nat. Med.}, vol.~29, pp. 1930--1940, 2023.
+
+% \bibitem{zhou2025}
+% M.~Zhou \emph{et~al.}, ``Large language models for disease diagnosis: a scoping review,'' \emph{npj Digit. Med.}, 2025.
+
+% \bibitem{wang2025}
+% L.~Wang \emph{et~al.}, ``Clinical applications of large language models in medicine: a review,'' \emph{npj Digit. Med.}, 2025.
+
+% \bibitem{ji2023}
+% Z.~Ji \emph{et~al.}, ``Survey of hallucination in natural language generation,'' \emph{ACM Comput. Surv.}, vol.~55, no.~12, pp. 1--38, 2023.
+
+% \bibitem{kim2024multimodal}
+% J.~Kim \emph{et~al.}, ``Evaluating the diagnostic performance of large language models on complex multimodal medical cases,'' \emph{J. Med. Internet Res.}, vol.~26, e53724, 2024.
+
+% % --- RAG, KNOWLEDGE-GROUNDED LLMs IN HEALTHCARE ---
+
+% \bibitem{lewis2020}
+% P.~Lewis, E.~Perez, A.~Kandpal, N.~Piktus, F.~Petroni, P.~Gawlikowski \emph{et~al.}, ``Retrieval-augmented generation for knowledge-intensive NLP tasks,'' in \emph{Advances in Neural Information Processing Systems}, vol.~33, 2020.
+
+% \bibitem{zakka2024}
+% C.~Zakka \emph{et~al.}, ``Almanac: Retrieval-augmented language models for clinical medicine,'' \emph{NEJM AI}, vol.~1, no.~2, 2024.
+
+% \bibitem{kim2025rag}
+% J.~Kim \emph{et~al.}, ``Retrieval augmented generation for large language models in healthcare: a systematic review,'' \emph{PLOS Digit. Health}, vol.~4, no.~5, e0000877, 2025.
+
+% \bibitem{park2024}
+% H.~Park \emph{et~al.}, ``RAG-enhanced large language models for hepatology guidelines,'' \emph{Hepatology}, 2024.
+
+% \bibitem{patel2024}
+% R.~B. Patel \emph{et~al.}, ``Integrating retrieval-augmented generation with large language models in nephrology,'' \emph{Kidney Int.}, 2024.
+
+% \bibitem{chen2025preop}
+% S.~Chen \emph{et~al.}, ``Retrieval augmented generation for 10 large language models and its generalizability in assessing medical fitness,'' \emph{npj Digit. Med.}, vol.~8, 2025.
+
+% \bibitem{gargari2025}
+% O.~K. Gargari and G.~Habibi, ``Enhancing medical AI with retrieval-augmented generation: a mini narrative review,'' \emph{Digit. Health}, vol.~11, 2025.
+
+% \bibitem{xiong2025}
+% G.~Xiong \emph{et~al.}, ``Improving retrieval-augmented generation in medicine with iterative follow-up questions,'' in \emph{Proceedings of Machine Learning Research}, 2025.
+
+% % --- EDGE AI, PRIVACY-PRESERVING, FEDERATED, IOMT ---
+
+% \bibitem{wang2024edge}
+% X.~Wang, Y.~Liu, H.~Zhang, and J.~Chen, ``Edge AI for healthcare: mechanisms, applications, and challenges,'' \emph{IEEE Internet Things J.}, vol.~11, no.~15, pp. 25687--25708, 2024.
+
+% \bibitem{saha2022}
+% S.~S. Saha, S.~Sharma, and A.~Shukla, ``New opportunities, challenges, and applications of edge-AI for connected healthcare in Internet of Medical Things for smart cities,'' \emph{J. Healthc. Eng.}, vol.~2022, Article 2950699, 2022.
+
+% \bibitem{kumar2023}
+% R.~Kumar, S.~K. Thakur, and S.~Yadav, ``Novel edge computing-based privacy-preserving approach for smart healthcare systems in the Internet of Medical Things,'' \emph{J. Grid Comput.}, vol.~21, no.~1, 2023.
+
+% \bibitem{johnson2025}
+% A.~Johnson, P.~Smith, and L.~Brown, ``Edge computing in healthcare: real-time patient monitoring,'' \emph{World J. Adv. Eng. Technol. Sci.}, vol.~5, no.~1, 2025.
+
+% % --- ASR, MEDICAL TRANSCRIPTION, SPEECH ---
+
+% \bibitem{radford2023}
+% A.~Radford \emph{et~al.}, ``Robust speech recognition via large-scale weak supervision,'' \emph{arXiv preprint arXiv:2212.04356}, 2023.
+
+% \bibitem{chan2024}
+% A.~Chan, M.~Gupta, and S.~Rao, ``The sound of healthcare: improving medical transcription ASR accuracy with large language models,'' \emph{arXiv preprint arXiv:2402.07658}, 2024.
+
+% \bibitem{roberts2025}
+% T.~Roberts, J.~M. Sutherland, and K.~Young, ``Evaluating the performance of artificial intelligence-based speech recognition for clinical documentation: a systematic review,'' \emph{BMC Med. Inform. Decis. Mak.}, vol.~25, 2025.
+
+% \bibitem{patel2025suri}
+% S.~Patel \emph{et~al.}, ``Inspired Spine Smart Universal Resource Identifier (SURI): an adaptive AI framework for transforming multilingual speech into structured medical reports,'' \emph{Digit. Health}, vol.~11, 2025.
+
+% \bibitem{grandview2024speech}
+% Grand View Research, ``Medical Speech Recognition Software Market Size, Share \& Trends Analysis Report, 2030,'' 2024.
+
+% % --- DERMATOLOGY AI, DATASETS, FAIRNESS ---
+
+% \bibitem{tschandl2018}
+% P.~Tschandl, C.~Rosendahl, and H.~Kittler, ``The HAM10000 dataset, a large collection of multi-source dermatoscopic images of common pigmented skin lesions,'' \emph{Sci. Data}, vol.~5, p. 180161, 2018.
+
+% \bibitem{esteva2017}
+% A.~Esteva \emph{et~al.}, ``Dermatologist-level classification of skin cancer with deep neural networks,'' \emph{Nature}, vol.~542, pp. 115--118, 2017.
+
+% \bibitem{groh2021}
+% M.~Groh \emph{et~al.}, ``Evaluating deep neural networks trained on clinical images in dermatology with the Fitzpatrick 17k dataset,'' in \emph{Proc. IEEE/CVF Conf. Comput. Vis. Pattern Recognit. Workshops}, 2021.
+
+% \bibitem{daneshjou2022}
+% R.~Daneshjou \emph{et~al.}, ``Disparities in dermatology AI performance on a diverse, curated clinical image set,'' \emph{Sci. Adv.}, vol.~8, no.~32, eabq6147, 2022.
+
+% \bibitem{isic}
+% International Skin Imaging Collaboration, ``ISIC Archive,'' 2024. [Online]. Available: https://www.isic-archive.com/
+
+% \bibitem{liu2025melanoma}
+% Y.~Liu, S.~Y. Huang, and A.~G. Smith, ``Advances in computer vision and deep learning-facilitated early detection of melanoma,'' \emph{Brief. Funct. Genomics}, 2025.
+
+% % --- CORE ML / NLP TOOLS USED IN WHISPERDx ---
+
+% \bibitem{vaswani2017}
+% A.~Vaswani \emph{et~al.}, ``Attention is all you need,'' in \emph{Advances in Neural Information Processing Systems}, vol.~30, 2017.
+
+% \bibitem{johnson2019faiss}
+% J.~Johnson, M.~Douze, and H.~Jégou, ``Billion-scale similarity search with GPUs,'' \emph{IEEE Trans. Big Data}, vol.~7, no.~3, pp. 535--547, 2019.
+
+% % \bibitem{lee2020biobert}
+% % J.~Lee \emph{et~al.}, ``BioBERT: a pre-trained biomedical language representation model for biomedical text mining,'' \emph{Bioinformatics}, vol.~36, no.~4, pp. 1234--1240, 2020.
+
+% \bibitem{gu2021pubmedbert}
+% Y.~Gu \emph{et~al.}, ``Domain-specific language model pretraining for biomedical natural language processing,'' \emph{ACM Trans. Comput. Healthc.}, vol.~3, no.~1, pp. 1--23, 2021.
+
+% \bibitem{dettmers2023}
+% T.~Dettmers, A.~Pagnoni, A.~Holtzman, and L.~Zettlemoyer, ``QLoRA: efficient finetuning of quantized LLMs,'' in \emph{Advances in Neural Information Processing Systems}, vol.~36, 2023.
+
+% \bibitem{rafailov2023}
+% R.~Rafailov, J.~Yuan, T.~Dettmers, Y.~Li, and S.~Ermon, ``Direct preference optimization: your language model is secretly a reward model,'' in \emph{Advances in Neural Information Processing Systems}, vol.~36, 2023.
+
+% \end{thebibliography}
+
+% ================================
+% AUTHOR BIOGRAPHIES
+
+\begin{IEEEbiography}[{\includegraphics[width=1in,height=1.25in,clip,keepaspectratio]{Rishabh.png}}]{Rishabh Kumar}
+is pursuing a Bachelor of Technology in Electronics and Communication Engineering at Vellore Institute of Technology, Chennai, India. His research interests include edge computing, natural language processing, and AI applications in healthcare. He has contributed to multiple projects focusing on privacy-preserving machine learning and clinical decision support systems.
+\end{IEEEbiography}
+
+\begin{IEEEbiography}[{\includegraphics[width=1in,height=1.25in,clip,keepaspectratio]{aman.jpeg}}]{Aman Kumar}
+is pursuing a Bachelor of Technology in Electronics and Communication Engineering at Vellore Institute of Technology, Chennai, India. His research interests include speech recognition systems, deep learning optimization, and embedded systems for healthcare applications. He has experience in developing real-time audio processing pipelines and edge AI deployment.
+\end{IEEEbiography}
+
+\begin{IEEEbiography}[{\includegraphics[width=1in,height=1.25in,clip,keepaspectratio]{harsh.jpeg}}]{Harsh Kumar}
+is pursuing a Bachelor of Technology in Electronics and Communication Engineering at Vellore Institute of Technology, Chennai, India. His research interests include retrieval-augmented generation, knowledge graph construction, and explainable AI for clinical applications. He has contributed to projects involving medical knowledge base development and large language model fine-tuning.
+\end{IEEEbiography}
+
+\begin{IEEEbiography}[{\includegraphics[width=1in,height=1.25in,clip,keepaspectratio]{dheeren.jpg}}]{Dheeren Ku Mahapatra} received his B.Tech. degree in Electronics and Telecommunication Engineering from Biju Patnaik University of Technology, Rourkela, India in 2010. His M.Tech. degree was in Communication Systems Engineering from the Veer Surendra Sai University of Technology, Burla, India in 2013. He was awarded a Ph.D. degree in 2019 from the National Institute of Technology, Rourkela, India in Modelling of SAR Clutter for MAP-based Speckle Suppression. Currently, he is working as a Senior Assistant Professor in the School of Electronics Engineering (SENSE), Vellore Institute of Technology, Chennai. 
+
+His research interests mainly include  SAR Clutter Modelling, SAR Speckle Suppression, CFAR Detector Design for Imaging RADAR Systems, SAR Image Compression, and Modelling of Composite Fading Channels. 
+
+
+\end{IEEEbiography}
+
+\begin{IEEEbiography}[{\includegraphics[width=1in,height=1.25in, clip,keepaspectratio]{SOURABH.jpg}}]{SOURABH PAUL}
+	received the B.E. degree in
+	electronics and telecommunication engineering
+	from Tripura Institute of Technology, Tripura,
+	India, in 2011, the M.Tech. degree in electronics
+	and communication engineering from the National
+	Institute of Technology, Agartala, India, in 2014,
+	and the Ph.D. degree in electronics and communication engineering from the National Institute of
+	Technology, Rourkela, India, in 2019. Currently,
+	he is an Associate Professor with the
+	School of Electronics Engineering (SENSE), Vellore Institute of Technology
+	(VIT), Chennai. He has the working experience of nearly ten years in
+	research and teaching field. 
+    
+    His research interests include image registration,
+	image matching, remote sensing image processing, and edge detection.
+	He has authored or coauthored a number of IEEE geoscience and remote
+	sensing letters, IEEE journals of selected topics in applied earth observations
+	and remote sensing and other research articles on remote sensing image
+	processing.
+\end{IEEEbiography}
+\EOD
+
+\end{document}

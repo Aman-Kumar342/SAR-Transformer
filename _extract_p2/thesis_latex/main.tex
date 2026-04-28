@@ -1,0 +1,45 @@
+\documentclass[12pt,a4paper,oneside]{report}
+\input{preamble.tex}
+
+\title{Deep Learning-Driven Change Detection in Multi-Temporal SAR Imagery for Resilient Urban Planning}
+\author{%
+  Aman Kumar (22BLC1384) \\
+  Harsh Kumar (22BLC1359) \\
+  Rishabh Kumar (22BLC1238)
+}
+\date{April 2026}
+
+\begin{document}
+
+% ─── Front matter ───────────────────────────────────────────────────────
+% VIT official cover pages (title, declaration, certificate).
+\includepdf[pages=-,pagecommand={\thispagestyle{empty}}]{frontmatter/vit_cover_pages.pdf}
+
+\pagenumbering{roman}
+\input{frontmatter/abstract}
+\input{frontmatter/acknowledgement}
+
+\tableofcontents
+\listoffigures
+\listoftables
+\input{frontmatter/acronyms}
+
+% ─── Main matter ────────────────────────────────────────────────────────
+\clearpage
+\pagenumbering{arabic}
+\input{chapters/chapter1_introduction}
+\input{chapters/chapter2_literature}
+\input{chapters/chapter3_design}
+\input{chapters/chapter4_methodology}
+\input{chapters/chapter5_results}
+\input{chapters/chapter6_conclusion}
+
+% ─── Appendices ─────────────────────────────────────────────────────────
+\appendix
+\input{appendix/appendixA_code}
+
+% ─── Bibliography ───────────────────────────────────────────────────────
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+
+\end{document}

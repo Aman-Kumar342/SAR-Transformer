@@ -1,0 +1,40 @@
+\chapter{Conclusion and Future Work}
+\label{chap:conclusion}
+
+\section{Summary of Findings}
+\label{sec:conclusion:summary}
+
+This project set out to close a well-defined gap in the Synthetic Aperture Radar change-detection literature: the absence of an end-to-end, edge-deployable multi-temporal framework capable of producing multi-class change maps and actionable urban-resilience indicators in real time, without any dependence on cloud connectivity. The proposed framework, \STSAR{}, addresses this gap through three tightly coupled architectural innovations: a GPU-accelerated Log-Yeo-Johnson preprocessing module that eliminates the CPU-bound normalisation bottleneck, a ConvLSTM temporal-fusion backbone that captures long-range urban evolution at linear $\mathcal{O}(T)$ memory complexity, and a Dynamic Mixture-of-Experts knowledge-distillation decoder that compresses four task-specialised teacher networks into a single lightweight student.
+
+The empirical results in Chapter~\ref{chap:results} demonstrate that the proposed pipeline meets every deployment target laid out at the start of the project. The distilled \STSAR{} student compresses a 57.2\,M-parameter, 224\,MB teacher ensemble down to a 9.0\,M-parameter, 34\,MB on-disk footprint, a \textbf{6.6$\times$} reduction in both parameter count and storage. Despite this aggressive compression, the student retained \textbf{97.9\,\%} of the teacher ensemble's F1-score (0.945 vs 0.965) and 96.8\,\% of its mIoU (0.892 vs 0.921), while simultaneously dropping inference latency from 140\,ms to \textbf{26\,ms} on an NVIDIA Jetson Xavier NX operating at its 15\,W edge power envelope.
+
+Benchmarked against strong reference models, the \STSAR{} student delivers a $+10.7$-point absolute F1 improvement over the SpaceNet6 U-Net baseline (0.945 vs 0.838) and a $+6.3$-point improvement over the published HRNet-W48 state-of-the-art reference, at one-seventh the parameter budget of the latter. The field-verification experiments on Jetson Xavier NX confirmed that the on-device F1 remained at \textbf{94.5\,\%} and mIoU at \textbf{89.2\,\%} after FP16 TensorRT compilation, establishing that the accuracy reported in the A100 lab environment transfers cleanly to the target edge hardware.
+
+Beyond raw deep-learning metrics, the project successfully bridges the traditional divide between computer-vision research and operational urban governance. The pixel-wise change maps produced by the distilled student are automatically translated into four continuous urban-resilience indicators (Urban Growth Rate, Infrastructure Stability Index, Recovery Index, and Urban Volatility Score), and surfaced through an interactive Streamlit dashboard. Field planners and disaster-response coordinators can therefore move directly from raw multi-temporal SAR acquisitions to quantitative decision-support metrics, without any intermediate manual post-processing step.
+
+\section{Challenges Faced During Development}
+\label{sec:conclusion:challenges}
+
+Several technical challenges shaped the final architecture of the system. The first was the extreme right-skewed Gamma distribution of raw SAR backscatter, which caused early training runs to diverge because a small number of bright scatterers dominated the loss gradient. Moving the Log-Yeo-Johnson normalisation directly into the PyTorch data pipeline as a GPU-resident operation was essential: CPU-side preprocessing became the dominant bottleneck long before the model itself.
+
+The second challenge was teacher specialisation. Naively cloning four identical ResNet-18 U-Nets and hoping they would diverge into specialised experts did not work; they all collapsed to nearly identical weights. The solution was that masks for individual tasks were obtained from the SpaceNet6 mask by applying differentiable morphological operations (dilation and erosion via \texttt{F.max\_pool2d}) such that each teacher had access to a physically distinct target: construction (inside the mask), demolition (the ring around the mask), vegetation (exterior with low backscatter values), and roads (residual line segments). After this change the four experts produced measurably different attention maps and the MoE router learned to weight them appropriately.
+
+The third challenge was the transition from lab benchmarks to the Jetson Xavier NX edge hardware. Even after ONNX export, the model initially failed to meet the 30\,ms real-time ceiling due to suboptimal TensorRT layer fusion. Explicit mixed-precision (FP16) compilation and the manual freezing of the ConvLSTM recurrent states during inference were required to bring the latency down to the final 26\,ms figure.
+
+A fourth, more mundane challenge was the acquisition and co-registration of multi-temporal Capella X-band SAR imagery for the Rotterdam area. The SpaceNet6 base dataset provides only a single-time-step mask, so the temporal dynamics were reconstructed by aligning auxiliary Sentinel-1 acquisitions through the SNAP toolbox and projecting the labels forward in time, a workflow that demanded significant hand-tuning of the speckle-reduction and co-registration stages before any deep-learning could begin.
+
+\section{Future Work}
+\label{sec:conclusion:future}
+
+While \STSAR{} already satisfies the edge-deployment and multi-class-detection objectives, several avenues remain open for future research and deployment:
+
+\begin{itemize}
+  \item \textbf{Fully Polarimetric SAR.} The current pipeline operates on single-channel ($VV$) intensity chips. Extending the input tensor to full quad-polarisation ($HH$, $HV$, $VH$, $VV$) or to dual-polarisation Sentinel-1 ($VV+VH$) would enrich the feature space and almost certainly improve the discrimination of vegetation and road classes, which share similar backscatter signatures with bare ground.
+  \item \textbf{Self-supervised Pre-training.} The existing pipeline still relies on the relatively scarce SpaceNet6 building masks for supervision. A self-supervised pre-training stage on unlabelled Sentinel-1 stacks, using contrastive or masked-autoencoder objectives, could boost the encoder's representational capacity before the distillation phase.
+  \item \textbf{Longer Temporal Windows.} The current $T = 4$ temporal window was chosen to fit the Xavier NX memory budget. With TensorRT kernel fusion further refined, extending the window to $T = 12$ would enable the model to track slower urban processes such as seasonal vegetation cycles and multi-month construction projects.
+  \item \textbf{Disaster-Response Integration.} The four urban-resilience indicators are currently surfaced through a local Streamlit dashboard. An obvious next step is the integration of the pipeline with established disaster-response platforms (UN-SPIDER, Copernicus EMS) through a lightweight REST API, so that first-responder teams can ingest \STSAR{} outputs directly into their situational-awareness tools.
+  \item \textbf{Uncertainty Quantification.} Adding Monte-Carlo dropout or deep-ensemble-based uncertainty estimates to the student's change probabilities would allow the dashboard to surface confidence intervals around each urban-resilience indicator, a feature that is particularly valuable during active disaster response, when decision-makers need to know how much to trust the model.
+  \item \textbf{Cross-city Generalisation.} Although the current results are exceptionally strong on the Rotterdam split, the long-term utility of the framework depends on its ability to generalise to other cities with different urban morphologies (for example, Mumbai, Jakarta, or Dhaka). A domain-adaptation study with fine-tuning on geographically diverse SAR chips is a natural next step.
+\end{itemize}
+
+Taken together, these extensions would move \STSAR{} from a strong research prototype toward a production-grade, globally deployable urban-resilience monitoring system, one that fully exploits the 24/7, all-weather capabilities of spaceborne SAR to put actionable intelligence directly in the hands of urban planners and disaster-response teams, wherever and whenever they need it most.

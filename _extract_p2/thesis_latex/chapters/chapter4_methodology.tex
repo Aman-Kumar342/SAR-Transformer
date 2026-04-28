@@ -1,0 +1,233 @@
+\chapter{Methodology and Implementation}
+\label{chap:method}
+
+\section{Dataset Acquisition and Analysis}
+\label{sec:method:dataset}
+
+As far as deep learning models go, their effectiveness is entirely contingent on the representation of their training data. For multi-temporal urban change detection models, their training data ought to be able to include high-resolution radar signals as well as city landscapes with varying degrees of complexity. \STSAR{} is trained and tested on the \textbf{SpaceNet6 SAR} Dataset~\cite{shermeyer2020spacenet6}.
+
+Primarily centred around Rotterdam, Netherlands, the SpaceNet6 dataset is an example of an ideal benchmark set of urban imagery, defined by advanced infrastructural development and extensive maritime ports. As opposed to studies that use artificial simulations, this particular set of data uses real SAR imagery at an X-band level with a GSD of 0.5\,m collected from Capella Space, introducing stochastic factors such as speckle noise, layover and electromagnetic shadowing into the equation. Four polarimetric bands make up the dataset, enabling detailed building structures within the dataset.
+
+Supervised training is facilitated through high-precision building-footprint polygons curated in GeoJSON format. To optimise the data for neural ingestion, the baseline 900$\times$900 pixel tiles were systematically cropped into 256$\times$256 pixel chips. Furthermore, to eliminate the risk of data leakage, the dataset was partitioned 80\,\%/10\,\%/10\,\% for training, validation, and final performance testing.
+
+\begin{table}[H]
+  \centering
+  \caption{Distribution of the SpaceNet6 SAR dataset.}
+  \label{tab:dataset}
+  \begin{tabularx}{\textwidth}{lX}
+    \toprule
+    \textbf{Specification} & \textbf{Detail}\\
+    \midrule
+    Source                       & SpaceNet6 Challenge \\
+    Location                     & \textbf{Rotterdam, Netherlands} \\
+    Imagery Type                 & Capella Space X-band SAR (4 polarimetric bands) \\
+    Spatial Resolution           & 0.5\,m GSD \\
+    Tile / Chip Size             & 900$\times$900 pixels (cropped to 256$\times$256) \\
+    Total Training Samples       & 3{,}401 chips \\
+    Coordinate Reference System  & EPSG:32631 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.95\textwidth]{fig_4_1_temporal_sar.png}
+  \caption[Multi-temporal SAR acquisitions over Rotterdam.]{Comparison of multi-temporal SAR acquisitions from the SpaceNet6 Rotterdam dataset, illustrating the progressive urban changes captured across six time steps.}
+  \label{fig:temporal-sar}
+\end{figure}
+
+Beyond SpaceNet6 we also drew on Sentinel-1 multi-temporal sequences to study the 6-to-12-day repeat-cycle dynamics, together with the OpenEarthMap-SAR benchmark and the DeepGlobe Road Extraction dataset during exploratory analysis, to cover a wider range of terrain types and auxiliary urban infrastructure patterns. Table~\ref{tab:dataset} summarises the primary dataset.
+
+\section{Image Preprocessing and Augmentation}
+\label{sec:method:preproc}
+
+Unlike optical satellite imagery, raw SAR data cannot be fed directly into a deep-learning model. SAR imagery is inherently corrupted by multiplicative speckle noise, which mathematically follows a heavily right-skewed Rayleigh or Gamma distribution. Standard image-preprocessing techniques (such as naïve mean and standard-deviation normalisation) crush the dynamic range of the radar backscatter, leading to highly unstable gradient optimisation during training.
+
+Furthermore, a structural flaw in traditional SAR deep-learning pipelines is the reliance on CPU-bound preprocessing. Standard normalisation scripts executed on the CPU create a severe DataLoader bottleneck, starving the GPU of data and significantly slowing both training and real-time edge inference.
+
+To resolve these mathematical and computational bottlenecks, \STSAR{} introduces a custom GPU-accelerated Log-Yeo-Johnson preprocessing module. Engineered as a PyTorch \texttt{nn.Module}, this pipeline executes entirely on the GPU with zero CPU overhead, dramatically accelerating end-to-end inference. The preprocessing is executed in three sequential mathematical steps:
+
+\begin{enumerate}
+  \item \textbf{$\log(1+x)$ transformation.} The first step addresses the multiplicative nature of SAR speckle: applying $\log(1 + x)$ converts multiplicative noise into additive noise, compresses extreme right-skewed outliers, and forces the SAR data into a near-Gaussian distribution.
+  \item \textbf{Yeo-Johnson power transformation.} Following the logarithmic shift, a Yeo-Johnson power transform is applied. The lambda parameters are pre-fitted via Scikit-learn on the four-band polarimetric SAR data from the SpaceNet6 training set, ensuring the gradient-based optimisation remains stable across diverse urban terrains.
+  \item \textbf{Z-score standardisation.} A standard z-score is applied to centre the transformed tensors. The normalisation at the end takes responsibility for balanced inputs to the spatial encoder, allowing the convolutional layers to produce more accurate and speedy results.
+\end{enumerate}
+
+\section{Phase 1: Deep Learning for Spatial Feature Extraction}
+\label{sec:method:phase1}
+
+The \STSAR{} main engine is designed to balance the ongoing needs of high-accuracy spatial extraction, complex temporal modelling, and strict edge-deployment constraints.
+
+\subsection{MobileNetV3 Architecture}
+\label{sec:method:mobilenet}
+
+Classical approaches for SAR processing employ huge backbones like ResNet-34 and deeper U-Net ensembles~\cite{ronneberger2015unet} to capture spatial features. Such backbones require too much computation power for edge inference and therefore, \STSAR{} opts for a MobileNetV3-Small backbone~\cite{howard2019mobilenetv3}.
+
+The temporally stacked pre-processed SAR images are inputted to this MobileNetV3 encoder on a per-frame basis. This stage's role is to capture dense 2-D spatial feature maps at each unique time point. As MobileNetV3 uses depth-wise separable convolution and squeeze-and-excitation blocks, it successfully captures high-level structural features (e.g., building contours and road borders) while drastically reducing the number of parameters.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.85\textwidth]{fig_4_2_mobilenetv3.png}
+  \caption[MobileNetV3-Small encoder architecture.]{Architectural overview of the MobileNetV3-Small encoder, modified to accept single-channel SAR input chips and output multi-scale spatial feature maps.}
+  \label{fig:mobilenetv3}
+\end{figure}
+
+\subsection{ConvLSTM Temporal Fusion Architecture}
+\label{sec:method:convlstm}
+
+Spatial transformation can only be assessed through multi-satellite observations of an evolving pattern. State-of-the-art techniques of modelling such sequences usually apply Vision Transformers. Nevertheless, transformer attention suffers from $\mathcal{O}(T^{2})$ computational complexity, depending on the number of elements of a sequence $T$. A sequence of SAR acquisitions at different time periods would entail 12 times more computational complexity, which breaches the edge deployment restrictions.
+
+In order to avoid the above challenge, the proposed \STSAR{} applies the Convolutional Long Short-Term Memory (ConvLSTM). The ConvLSTM was specially designed for sequential processing of a series of images produced by the spatial feature maps extracted with the MobileNetV3 encoder. It utilises input, forget and output gates implemented by applying convolutions instead of multiplying matrices.
+
+There are two major benefits of this technique. On one hand, ConvLSTM has $\mathcal{O}(T)$ computational complexity that makes its application extremely resource-friendly in the edge hardware setting. At the same time, differently from the traditional LSTM, convolutions of ConvLSTM allow preserving spatial structure of 2-D input in the hidden states, thus mapping the spatial-temporal progression accurately.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.80\textwidth]{fig_4_3_convlstm.png}
+  \caption[ConvLSTM temporal-fusion architecture.]{ConvLSTM network architecture for temporal fusion. The convolutional gates preserve 2-D spatial topology while modelling sequence dynamics at linear $\mathcal{O}(T)$ complexity.}
+  \label{fig:convlstm}
+\end{figure}
+
+\subsection{Dynamic Mixture-of-Experts (MoE) Logic}
+\label{sec:method:moe}
+
+The central innovation of \STSAR{} is its decoding and classification strategy. To achieve high accuracy without the file-size penalty of a full ensemble, the framework uses Knowledge Distillation~\cite{hinton2015distilling}. Instead of static distillation that averages teacher outputs, the decoder implements a Dynamic Mixture-of-Experts soft attention routing mechanism~\cite{shazeer2017outrageously}.
+
+During training, the system uses four heavy teacher networks (each a ResNet-18 U-Net), with each teacher specialised for a specific type of urban transformation. Specialisation is achieved by per-task target derivation from the underlying SpaceNet6 building masks via lightweight GPU morphology, so that each teacher genuinely sees a different supervisory signal:
+
+\begin{itemize}
+  \item \textbf{Teacher $T_1$: Construction Expert.} Trained on the original positive-class building footprint, representing newly constructed structures.
+  \item \textbf{Teacher $T_2$: Demolition Expert.} Trained on the morphological boundary ring (dilation $-$ erosion of the mask), representing the edge regions where demolition events occur.
+  \item \textbf{Teacher $T_3$: Vegetation Expert.} Trained on low-backscatter pixels outside the built-up mask, a SAR-derived proxy for vegetated areas.
+  \item \textbf{Teacher $T_4$: Roads Expert.} Trained on the thin linear residual obtained by morphological opening of the mask, representing road and path skeletons.
+\end{itemize}
+
+The lightweight 34\,MB student model learns to dynamically route its attention based on the input content. The MoE logic computes a soft weight $\alpha_i$ for each expert per input, ensuring that the weights sum to one. For instance, if the input features indicate dense urban growth, the network assigns a higher routing weight to the construction teacher; if it detects post-disaster wreckage, it trusts the demolition teacher.
+
+This routing behaviour is enforced during training via a composite loss function:
+\begin{equation}
+\label{eq:loss}
+\mathcal{L}_{\text{total}} \;=\; \lambda_{\text{CE}}\,\mathcal{L}_{\text{CE}}(y,\hat{y}) \;+\; \lambda_{\text{KL}}\,\mathcal{L}_{\text{KL}}\!\bigl(\hat{y} \,\big\Vert\, \textstyle\sum_i \alpha_i\,T_i(x)\bigr),
+\end{equation}
+where $\mathcal{L}_{\text{CE}}$ is the pixel-wise cross-entropy against the ground truth, $\mathcal{L}_{\text{KL}}$ is the Kullback-Leibler divergence aligning the student's softened logits with the attention-weighted teacher fusion at temperature $T=4$, and $(\lambda_{\text{CE}},\lambda_{\text{KL}}) = (0.7, 0.3)$.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.78\textwidth]{fig_4_4_moe_flowchart.png}
+  \caption[Dynamic MoE routing flowchart.]{Flowchart of the Dynamic Mixture-of-Experts routing logic. The student network produces attention weights $(\alpha_1,\ldots,\alpha_4)$ that softly fuse the four task-specialised teachers into a single distillation target.}
+  \label{fig:moe}
+\end{figure}
+
+\section{Phase 2: GPU-Accelerated Log-Yeo-Johnson Preprocessing}
+\label{sec:method:phase2}
+
+Following initial data handling, the second phase tackles the computational inefficiencies traditionally associated with processing SAR imagery. SAR data inherently suffers from multiplicative speckle noise characterised by a right-skewed Rayleigh or Gamma distribution. While traditional pipelines normalise this with CPU-bound scripts, doing so creates a massive DataLoader bottleneck that starves the GPU during training and introduces severe latency at inference time.
+
+To eliminate this latency, Phase~2 implements a custom GPU-accelerated preprocessing pipeline engineered natively as a PyTorch \texttt{nn.Module}. By integrating the preprocessing directly into the deep-learning computational graph, the Log-Yeo-Johnson transformation executes entirely on the GPU with zero CPU overhead, eliminating the data-loading bottleneck and accelerating both training loops and final edge inference.
+
+The mathematical execution of this phase consists of three hardware-accelerated steps:
+
+\begin{enumerate}
+  \item \textbf{Logarithmic transformation.} A $\log(1+x)$ function is applied across the incoming SAR tensors. This converts speckle from multiplicative to additive noise and shifts the right-skewed distribution into a more manageable, near-Gaussian form.
+  \item \textbf{Hardware-level Yeo-Johnson power transform.} A Yeo-Johnson power transform is applied to further stabilise the data for gradient descent. The lambda parameters are pre-fitted via Scikit-learn on the four polarimetric bands of the SpaceNet6 Rotterdam dataset, ensuring perfect tuning for urban environments.
+  \item \textbf{Z-score standardisation.} A z-score is computed on the transformed tensors, centring the data and ensuring gradient stability before the spatial encoder.
+\end{enumerate}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.95\textwidth]{fig_4_5_logyj_pipeline.png}
+  \caption[Log-Yeo-Johnson preprocessing pipeline.]{Visualisation of the Log-Yeo-Johnson preprocessing pipeline applied to SpaceNet6 SAR chips. Histograms before and after each step demonstrate the progressive variance stabilisation.}
+  \label{fig:logyj}
+\end{figure}
+
+\section{Phase 3: Temporal Evolution Modelling}
+\label{sec:method:phase3}
+
+Once the spatial features of individual SAR frames are extracted by the MobileNetV3 encoder, the framework must analyse how these structures change over time. Standard change-detection models typically fail at this stage by relying solely on bi-temporal comparisons. To map urban resilience genuinely, \STSAR{} implements a continuous temporal-modelling pipeline that observes progressive land-use shifts across a sequence of satellite passes.
+
+\subsection{Sequence Generation Algorithm}
+\label{sec:method:seqgen}
+
+The sequence-generation phase aligns the network's inputs with the physical orbit cadence of radar satellites, mirroring the 6-day repeat cycle of Sentinel-1 SAR. Rather than feeding a fixed number of images, the algorithm employs an adaptive temporal window optimised for the specific change being monitored. For fast events such as post-disaster damage or flooding, the algorithm generates a short sequence comprising 3 to 4 time steps for immediate updates. In the case of slow changes such as urban sprawl, the number of time steps increases to 8--12. In this approach, the right trend is followed without analysing any extra information from past records.
+
+\subsection{Spatial-Temporal Fusion Transformation}
+\label{sec:method:fusion}
+
+The architecture deliberately stays away from Vision Transformers that use the modern approach to temporal fusion. Although highly precise, attention within the transformer scales quadratically in memory $\mathcal{O}(T^{2})$, implying that handling a 12-step series would entail 12 times higher memory usage, rendering the entire model computationally unfeasible for implementation on-site. Spatial-temporal fusion is achieved through ConvLSTM layers utilising convolution-based computations. The state of the model accurately captures temporal interrelations, maintaining the 2-dimensional structure of the original SAR data at linear complexity $\mathcal{O}(T)$.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.95\textwidth]{fig_4_6_temporal_result.png}
+  \caption[Temporal evolution modelling results.]{Visual result of temporal evolution modelling for five distinct urban-change scenarios. Each column shows raw SAR sequences, ground-truth change maps, teacher predictions and \STSAR{} student predictions.}
+  \label{fig:temporalresult}
+\end{figure}
+
+\section{Phase 4: Resilience Indicator Generation and Edge Optimisation}
+\label{sec:method:phase4}
+
+\STSAR{}'s final aim goes beyond classification and seeks to furnish practical information for urban planners and emergency services personnel. The aim here is to convert the spatial results of the deep learning workflow into quantitative information that will enable the whole system to work on a limited hardware budget.
+
+\subsection{Urban Resilience Metric Formulation}
+\label{sec:method:metrics}
+
+The multi-class change maps are then inputted into the resilience calculation algorithm, which produces four metrics meant for evaluating urban health and preparedness for natural hazards. The metrics can be used by urban planners to detect sprawl, plan land zoning, and enforce building codes:
+
+\begin{itemize}
+  \item \textbf{Urban Growth Rate.}
+  \[
+  \text{UGR} = \frac{\text{Built-up}_{t_2} - \text{Built-up}_{t_1}}{\text{Built-up}_{t_1}} \times 100\%
+  \]
+  Used by planners to identify sprawl, guide zoning, and monitor construction compliance.
+  \item \textbf{Infrastructure Stability Index.}
+  \[
+  \text{ISI} = \frac{\text{Persistent area}}{\text{Total area}} \times 100\%
+  \]
+  Essential in determining the durability of infrastructure and allocating maintenance budgets.
+  \item \textbf{Recovery Index.}
+  \[
+  \text{RI} = \frac{\text{SAR consistency}_{\text{post}}}{\text{SAR consistency}_{\text{pre}}}
+  \]
+  An important indicator in the aftermath of a disaster when emergency agencies can determine structural stability and monitor rebuilding efforts.
+  \item \textbf{Urban Volatility Score.}
+  \[
+  \text{UVS} = \frac{\text{Frequency of changes}}{\text{Time period}}
+  \]
+  Essential in locating unstable environmental zones and predicting future development centres.
+\end{itemize}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.95\textwidth]{fig_4_7_resilience_indicators.png}
+  \caption[Urban-resilience indicator structure.]{Structure of the urban-resilience indicators, showing the data-aggregation, indicator-formulation, and stakeholder-decision stages.}
+  \label{fig:resilience}
+\end{figure}
+
+\subsection{Edge-Deployable Model Compression}
+\label{sec:method:compression}
+
+Deployment, however, is a significant limitation of current remote sensing architectures that hinders their practical application. This problem is addressed by applying intensive model compression of \STSAR{} through the MoE distillation pipeline.
+
+The teacher ensemble of four ResNet-18 U-Nets has 57.2\,M parameters and requires 224\,MB of hard disk space. The model takes around 1.2\,GB of GPU memory and performs one inference in 140\,ms, which makes its deployment on edge devices impossible.
+
+After the distillation procedure, the model is heavily compressed, resulting in the student model of only \textbf{9.0\,M parameters} taking up \textbf{34\,MB} of storage. This results in a \textbf{6.6$\times$} compression rate in terms of memory requirements and a speed-up factor of \textbf{5.4$\times$} in terms of inference times in a memory footprint of $\sim$200\,MB on the GPU. Importantly, despite such a strong compression, the student model is able to preserve almost all of the accuracy of the teacher ensemble, retaining \textbf{97.9\,\%} of the teacher's F1-score (0.945 vs.\ 0.965).
+
+\section{User Interface Development with Streamlit}
+\label{sec:method:ui}
+
+To ensure accessibility for urban planners who may lack deep-learning expertise, a front-end User Interface was developed using the Streamlit framework. Streamlit was selected because it enables the rapid deployment of interactive Python-based data applications without requiring complex web-development stacks.
+
+The interactive dashboard allows end-users to upload raw multi-temporal SAR image sequences. Upon upload, the \STSAR{} lightweight inference engine runs in the background. The UI dynamically renders the generated multi-class change maps alongside the raw radar imagery and automatically calculates and visualises the four urban-resilience indicators in real time.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.95\textwidth]{fig_4_8_streamlit_ui.png}
+  \caption[Interactive Streamlit dashboard.]{Interactive Streamlit user interface for change-detection mapping, showing the SAR upload sidebar, multi-temporal frame strip, change map, MoE expert routing weights and urban-resilience metric cards.}
+  \label{fig:streamlit}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.95\textwidth]{fig_4_9_edge_dashboard.png}
+  \caption[Edge-deployment verification dashboard (Jetson Xavier NX).]{Verification interface showing edge-deployment statistics on NVIDIA Jetson Xavier NX: inference latency $\approx$26\,ms, F1 $=$ 94.5\,\%, mIoU $=$ 89.2\,\%, GPU utilisation 71\,\%, power 12.4\,W.}
+  \label{fig:edgedashboard}
+\end{figure}

@@ -1,0 +1,787 @@
+\documentclass{ieeeaccess}
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{algorithm}
+\usepackage{algorithmic}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{array}
+\usepackage{hyperref}
+\usepackage{url}
+\usepackage{listings}
+\usepackage{float}
+
+\usepackage{mathptmx}
+\usepackage[scaled]{helvet}
+\usepackage{courier}
+
+\usepackage{xcolor}
+\definecolor{accessblue}{cmyk}{1,0.3,0,0.2}
+\definecolor{greycolor}{cmyk}{0,0,0,0.8}
+
+\xdef\xfigwd{0pt}
+
+\providecommand{\STSAR}{ST-SARFormer}
+
+\definecolor{codebg}{HTML}{F8FAFC}
+\definecolor{codekey}{HTML}{1F3C88}
+\definecolor{codestr}{HTML}{B45309}
+\definecolor{codecom}{HTML}{15803D}
+\definecolor{codeline}{HTML}{94A3B8}
+\lstdefinestyle{pycode}{
+  language=Python,
+  backgroundcolor=\color{codebg},
+  basicstyle=\ttfamily\scriptsize,
+  keywordstyle=\color{codekey}\bfseries,
+  commentstyle=\color{codecom}\itshape,
+  stringstyle=\color{codestr},
+  numbers=left,
+  numberstyle=\tiny\color{codeline},
+  numbersep=6pt,
+  frame=single,
+  rulecolor=\color{black!20},
+  framesep=4pt,
+  breaklines=true,
+  breakatwhitespace=false,
+  columns=fullflexible,
+  keepspaces=true,
+  showstringspaces=false,
+  tabsize=2,
+  captionpos=b,
+  xleftmargin=1em,
+  xrightmargin=0.3em,
+}
+\lstset{style=pycode}
+
+\def\BibTeX{{\rm B\kern-.05em{\sc i\kern-.025em b}\kern-.08em
+    T\kern-.1667em\lower.7ex\hbox{E}\kern-.125emX}}
+
+\begin{document}
+\history{Date of publication xxxx 00, 0000, date of current version xxxx 00, 0000.}
+\doi{10.1109/ACCESS.2017.DOI}
+
+\title{Deep Learning-Driven Change Detection in Multi-Temporal SAR Imagery for Resilient Urban Planning}
+
+\author{\uppercase{Aman Kumar}\authorrefmark{1},
+\uppercase{Harsh Kumar}\authorrefmark{1},
+\uppercase{Rishabh Kumar}\authorrefmark{1},
+\uppercase{Dheeren Ku Mahapatra}\authorrefmark{1}
+\IEEEmembership{Member, IEEE}, and \uppercase{Sourabh Paul}\authorrefmark{1}}
+
+\address[1]{School of Electronics Engineering, Vellore Institute of Technology, Chennai, Tamil Nadu 600127, India}
+\tfootnote{This work was supported by Vellore Institute of Technology, Chennai, India.}
+
+\markboth
+{D. K. Mahapatra \headeretal: Deep Learning-Driven SAR Change Detection for Resilient Urban Planning}
+{D. K. Mahapatra \headeretal: Deep Learning-Driven SAR Change Detection for Resilient Urban Planning}
+
+\corresp{Corresponding author: D. K. Mahapatra (e-mail: dheerenku.mahapatra@vit.ac.in).}
+
+\begin{abstract}
+Rapid urban expansion and the increasing frequency of climate-induced disasters demand continuous, reliable monitoring of city infrastructure. Optical remote sensing is weather and daylight dependent, whereas Synthetic Aperture Radar (SAR) provides 24/7, all-weather coverage. Applying deep learning to SAR for urban change detection is challenging because the data are corrupted by complex multiplicative speckle, and the most accurate models are far too large for real-time edge deployment on field tablets, drones, or NVIDIA Jetson modules used by first responders. We present ST-SARFormer, an edge-deployable knowledge-distillation framework for multi-temporal SAR imagery. A PyTorch-native, GPU-accelerated Log-Yeo-Johnson preprocessing module stabilises the right-skewed pixel distribution on-device, eliminating CPU bottlenecks typical of SAR pipelines. To track urban evolution we use a ConvLSTM temporal-fusion encoder, modelling spatio-temporal dynamics at linear complexity while preserving the 2-D spatial topology of the underlying scene. A dynamic Mixture-of-Experts (MoE) decoder learns soft attention weights that route between four task-specialised teacher U-Nets and distil them into a compact student. Experiments on the SpaceNet6 SAR corpus (Capella X-band, Rotterdam) show a 6.6$\times$ reduction in model size (a 224\,MB teacher ensemble compressed into a 34\,MB student) and inference of 26\,ms per frame on NVIDIA Jetson Xavier NX. The student achieves an F1 score of 0.945 and mIoU of 0.892, retaining 97.9\,\% of the teacher ensemble's F1 (0.945 vs.\ 0.965). The change maps are converted into four resilience-related indices for urban sustainability: Urban Growth Rate, Infrastructure Stability Index, Recovery Index, and Urban Volatility Score. The result is a single, end-to-end framework that closes the loop from raw multi-temporal SAR ingestion to actionable, edge-generated decision support for urban planners and emergency responders.
+\end{abstract}
+
+\begin{keywords}
+Synthetic Aperture Radar, Multi-Temporal Change Detection, Knowledge Distillation, Edge Computing, ConvLSTM, Mixture-of-Experts, Urban Resilience, SpaceNet6, Edge AI, NVIDIA Jetson, TensorRT.
+\end{keywords}
+
+\titlepgskip=-15pt
+\maketitle
+
+\section{Introduction}
+\label{sec:introduction}
+
+The pace of global urbanisation, coupled with the rising frequency of climate-induced disasters, has made the continuous monitoring of city infrastructure more critical than ever. Urban planners and emergency responders rely heavily on remote sensing technologies to track land-use change, observe new construction, and assess damage after events such as floods or earthquakes. Optical satellite imagery has historically been the dominant tool for these tasks, yet optical sensors are blind at night and ineffective under heavy cloud cover, monsoons, or smoke---precisely the conditions under which disaster monitoring is most needed.
+
+Synthetic Aperture Radar (SAR) provides an excellent alternative. By using microwave illumination, SAR signals penetrate clouds, rain, and darkness, enabling continuous Earth observation regardless of weather and illumination. Despite this potential, urban SAR analysis is challenging: imagery is dominated by multiplicative speckle and complex urban scattering mechanisms, and classical statistical methods struggle with dense, heterogeneous cityscapes~\cite{zhang2022hfem,mastro2022insar}. Deep learning has advanced SAR analytics, yet a new bottleneck has emerged in the form of \emph{deployment}: state-of-the-art networks are too large and too compute-heavy to run on the field hardware used by first responders, drones, and rugged tablets in disaster zones.
+
+Existing high-precision architectures (typically dense ResNet or U-Net ensembles~\cite{ronneberger2015unet}) couple high parameter counts with CPU-bound preprocessing, producing inference latencies that preclude real-time use. Vision-Transformer temporal models compound the problem with quadratic attention complexity, making multi-stage tracking of urban change over long SAR stacks impractical on embedded GPUs. The literature also tends to optimise for pixel-level Intersection-over-Union (IoU) or F1 alone, leaving a wide gap between research metrics and the actionable indicators that municipal authorities and emergency-management teams actually need: built-up growth, infrastructure persistence, post-event recovery, and land-use volatility.
+
+To resolve these issues, we introduce \STSAR{}, an end-to-end, edge-deployable framework for multi-temporal SAR change detection. The pipeline combines (i) a GPU-resident Log-Yeo-Johnson preprocessing module that stabilises the heavily right-skewed Gamma distribution of SAR backscatter without CPU overhead, (ii) a MobileNetV3-Small spatial encoder~\cite{howard2019mobilenetv3} for parameter-efficient frame-level feature extraction, (iii) a ConvLSTM temporal-fusion network~\cite{shi2015convlstm} that models long-range urban evolution at linear $\mathcal{O}(T)$ memory complexity, and (iv) a Dynamic Mixture-of-Experts decoder~\cite{shazeer2017outrageously,hinton2015distilling} that distils four task-specialised teacher U-Nets into a single lightweight student. The pipeline emits multi-class change maps and the four resilience indicators in a single forward pass, then exposes them through an interactive Streamlit dashboard for non-expert stakeholders.
+
+The principal contributions of this paper are summarised below.
+
+\begin{enumerate}
+\item \textbf{GPU-Native SAR Preprocessing.} A custom Log-Yeo-Johnson PyTorch \texttt{nn.Module} that converts multiplicative speckle into additive noise, applies a band-wise Yeo-Johnson power transform with offline-fitted $\lambda$ parameters, and z-score-standardises the result without any CPU round trip, eliminating the DataLoader bottleneck typical of SAR pipelines.
+\item \textbf{Linear-Complexity Temporal Fusion.} A ConvLSTM stack that aggregates multi-temporal SAR features while preserving 2-D spatial topology, sidestepping the quadratic memory cost of vision-transformer attention on long satellite stacks and remaining tractable on Jetson-class GPUs.
+\item \textbf{Dynamic MoE Knowledge Distillation.} A four-expert decoder (construction, demolition, vegetation, roads) trained on morphology-derived per-task targets; a soft router lets a 9.0\,M-parameter student inherit ensemble accuracy while shrinking the on-disk footprint to 34\,MB.
+\item \textbf{Urban-Resilience Indicators.} Pixel-wise multi-class change maps are translated into Urban Growth Rate, Infrastructure Stability Index, Recovery Index, and Urban Volatility Score, surfaced through a Streamlit dashboard for direct use by city planners and disaster-response teams.
+\item \textbf{Edge Validation on Jetson Xavier NX.} TensorRT FP16 export and field benchmarking on a 15\,W edge device confirm 26\,ms inference per $256\!\times\!256$ tile while retaining F1 of 0.945 and mIoU of 0.892 on the SpaceNet6 Rotterdam test split.
+\item \textbf{Reproducible Methodology.} Detailed reporting of dataset curation, training hyperparameters, and deployment recipes, together with reference Python listings for the preprocessing module and the dynamic MoE attention layer, enabling replication and extension to other cities or polarisations.
+\end{enumerate}
+
+The remainder of this paper is organised as follows. Section~\ref{sec:related} surveys related work along the four pillars of optical-to-SAR change detection, deep temporal modelling, knowledge distillation and mixture-of-experts, and edge optimisation. Section~\ref{sec:architecture} presents the system architecture and design principles. Section~\ref{sec:methodology} details the methodology, including dataset, mathematical formulations, and the Dynamic MoE decoder. Section~\ref{sec:implementation} reports the implementation details with reference listings. Section~\ref{sec:experiments} reports experimental results, ablations, and edge benchmarks. Section~\ref{sec:discussion} discusses operational implications and limitations. Section~\ref{sec:conclusion} concludes.
+
+\section{Related Work}
+\label{sec:related}
+
+Existing literature on remote-sensing change detection clusters along four threads relevant to \STSAR{}: classical and deep change-detection pipelines on optical and SAR imagery, deep temporal modelling, knowledge distillation and mixture-of-experts, and edge-oriented model compression. We review each in turn and then identify the literature gap that motivates this work.
+
+\subsection{From Optical Change Detection to SAR Deep Learning}
+\label{sec:rel:optical-sar}
+
+Early change-detection approaches operated almost exclusively on optical multi-spectral imagery with traditional machine-learning back ends. Musku et al.~\cite{musku2025spsa} proposed an SPSA-enhanced random forest with improved feature selection and noise robustness on optical inputs. Shah et al.~\cite{shah2024psosvm} combined Particle Swarm Optimisation with a Support Vector Machine, demonstrating better convergence than classical SVMs but inheriting the scalability limits of hand-crafted features in dense urban scenes. Both methods, however, share the fatal optical-sensing limitation: vulnerability to cloud cover, monsoons, and night-time monitoring---the very situations in which disaster response is needed.
+
+The shift to SAR initially relied on statistical and unsupervised techniques that bypassed labelled data. Zhang et al.~\cite{zhang2022hfem} proposed an unsupervised SAR change-detection framework based on histogram-fitting-error minimisation; while highly effective for low-change scenes, it struggled to interpret the complex microwave backscatter of dense urban structures. Mastro et al.~\cite{mastro2022insar} fused SAR intensity with InSAR coherence to exploit complementary radar features but required painstaking image co-registration, severely bottlenecking processing speed.
+
+Deep CNNs reframed the field. SARCDNet~\cite{kevala2026sarcdnet} delivered strong feature extraction on bi-temporal SAR pairs but remained binary and lacked any temporal modelling capability. Lai et al.~\cite{lai2026synthetic} mitigated SAR data scarcity using a synthetic-image change-detection framework, although the synthetic-real domain gap continued to constrain practical deployment. Gomes et al.~\cite{gomes2026airstrip} contributed a Sentinel-1 infrastructure dataset, valuable as a benchmark but not paired with multi-class change-detection frameworks.
+
+Most subsequent deep architectures remained event-specific or domain-restricted: Zhao et al.~\cite{zhao2025floodreview} reviewed multi-temporal Sentinel-1 CNNs for flood mapping, with their Beijing-area implementation~\cite{zhao2023floodbeijing} demonstrating strong disaster-response relevance for single-event anomalies; Liu et al.~\cite{liu2026shipdetect} applied spatio-temporal fusion to ship detection; Jiang et al.~\cite{jiang2025farmland} leveraged deep learning for farmland change monitoring. While effective in their respective niches, these object-specific and rural-focused approaches do not transfer to the heterogeneous, multi-class complexities of dense urban cityscapes. Cross-domain fusion such as the multi-branch CNN of Chen et al.~\cite{chen2024lcz} that combines SAR and optical inputs for Local-Climate-Zone classification re-introduces the optical dependency, undermining the 24/7 advantage of SAR-native systems.
+
+\subsection{Deep Temporal Modelling for SAR}
+\label{sec:rel:temporal}
+
+Cities are highly dynamic environments in which change is continuous rather than a single ``before'' and ``after'' event. Most SAR research, however, still relies on simple bi-temporal differencing, missing slow phenomena such as multi-month construction and seasonal vegetation cycles. Iandolo et al.~\cite{iandolo2023multitemporal} surveyed multi-temporal change detection on Google Earth Engine, but mainly for optical inputs. ConvLSTM~\cite{shi2015convlstm} extends the LSTM with convolutional gates and is a natural fit for SAR sequences because cell and hidden states retain 2-D spatial structure, in contrast with vector-state RNNs that flatten away spatial topology. Frequency-domain feature-enhancement networks~\cite{li2026frequency} address scale variation in multi-temporal SAR but do not target deployment efficiency. The combination of temporal modelling \emph{and} edge deployment in a single SAR pipeline remains underexplored.
+
+\subsection{Knowledge Distillation and Mixture-of-Experts}
+\label{sec:rel:kd-moe}
+
+Knowledge distillation~\cite{hinton2015distilling} compresses large teacher networks into smaller students by aligning softened logits, while sparsely-gated mixture-of-experts (MoE) layers~\cite{shazeer2017outrageously} decouple model capacity from per-input compute by dispatching examples to a subset of experts. Both ideas are widely used in language modelling but comparatively rare in SAR. Naively averaging multiple identical teachers produces near-identical weights and offers little benefit; a key insight underlying \STSAR{} is that teachers must observe genuinely \emph{different} supervisory signals to specialise. We achieve this through morphology-derived per-task targets (Section~\ref{sec:method:moe}), so that construction, demolition, vegetation, and road experts are each trained on physically distinct masks even though all four teachers share the same backbone.
+
+\subsection{Edge Optimisation for Remote Sensing}
+\label{sec:rel:edge}
+
+Edge AI for remote sensing remains nascent. The dominant cost in SAR pipelines is often not the model itself but the CPU-bound normalisation that starves the GPU; addressing this requires a pipeline-level rather than per-layer optimisation. ResNet-18 U-Nets remain a strong segmentation baseline~\cite{ronneberger2015unet} but exceed 50\,MB on disk per teacher, with four-teacher ensembles easily exceeding 220\,MB---incompatible with the 30\,ms latency and sub-40\,MB footprint targets typical of drones and rugged field tablets. NVIDIA TensorRT FP16 export combined with manual recurrent-state freezing is required to fit a useful sequence model into Jetson Xavier NX power budgets, as we show in Section~\ref{sec:experiments}.
+
+\subsection{Urban Resilience Indicators}
+\label{sec:rel:resilience}
+
+Most remote-sensing research stops at change maps, leaving the translation into actionable urban-governance metrics to downstream GIS workflows. Recent interdisciplinary work emphasises the need for quantitative indicators of how cities breathe and evolve: built-up growth rate, infrastructure persistence, post-event recovery, and land-use volatility. There is, however, a distinct lack of end-to-end frameworks that not only detect physical changes via SAR but also automatically translate those changes into standardised, decision-support metrics. \STSAR{} fills this gap.
+
+\subsection{Summary of Literature Gap}
+\label{sec:rel:gap}
+
+In summary, the prior art exhibits four interlocking gaps. First, accurate models remain bulky (often >220\,MB) and rely on CPU-bound preprocessing, precluding edge deployment. Second, the literature is dominated by binary or bi-temporal classifications, leaving long-term, multi-class urban change underexplored. Third, knowledge distillation in SAR is rarely paired with task-specialised, morphology-derived teacher targets that force genuine expert diversity. Fourth, even when accurate change maps are produced, they are seldom translated into resilience-relevant decision-support indicators. \STSAR{} addresses all four gaps in a single pipeline.
+
+\section{System Architecture}
+\label{sec:architecture}
+
+\subsection{Design Principles}
+\label{sec:arch:principles}
+
+The architecture is shaped by five design principles that guide every component decision.
+\begin{itemize}
+\item \textbf{Edge-First.} Every stage, including normalisation, runs on-device on consumer-grade GPUs. No cloud round-trip is required at inference time.
+\item \textbf{Linear Temporal Complexity.} The temporal-fusion stage must scale linearly in sequence length to keep memory bounded on Jetson-class hardware.
+\item \textbf{Distillation-Compatible Decoder.} The decoder must support knowledge distillation from multiple specialised teachers without inflating the student footprint.
+\item \textbf{SAR-Native.} No optical co-modality is used at inference; the pipeline is fully operational under cloud, rain, and at night.
+\item \textbf{Decision-Support Outputs.} The system surfaces resilience indicators rather than raw probability maps alone, so that planners can use outputs without bespoke GIS post-processing.
+\end{itemize}
+
+\subsection{End-to-End Pipeline}
+\label{sec:arch:pipeline}
+
+Figure~\ref{fig:arch} shows the end-to-end \STSAR{} pipeline, which executes five tightly coupled stages: (1) multi-temporal SAR ingestion and Log-Yeo-Johnson preprocessing; (2) MobileNetV3-Small spatial feature extraction per frame; (3) ConvLSTM temporal evolution modelling; (4) Dynamic MoE knowledge-distillation decoding; and (5) urban-resilience indicator generation.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\linewidth]{figures/fig_3_1_architecture.png}
+\caption{Proposed system architecture of ST-SARFormer, showing the five-stage pipeline from multi-temporal SAR ingestion to urban-resilience indicator generation.}
+\label{fig:arch}
+\end{figure}
+
+\subsection{Module Decomposition}
+\label{sec:arch:modules}
+
+To preserve high cohesion and low coupling, the system is decomposed into five functional modules: GPU-accelerated preprocessing, spatial feature extraction (MobileNetV3-Small), ConvLSTM temporal fusion, Dynamic MoE distillation, and urban-resilience indicator generation. Figure~\ref{fig:modules} illustrates the inter-module data flow. Each module exposes a small, well-defined PyTorch interface so individual components can be replaced (for instance, swapping MobileNetV3-Small for an EfficientNet-Lite backbone) without re-engineering the rest of the pipeline.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\linewidth]{figures/fig_3_2_modules.png}
+\caption{Functional module decomposition of ST-SARFormer, highlighting the five interconnected modules from data acquisition through resilience indicator generation.}
+\label{fig:modules}
+\end{figure}
+
+\subsection{Software and Hardware Stack}
+\label{sec:arch:stack}
+
+The pipeline is implemented in Python on top of PyTorch~2.0, with TorchVision and TorchMetrics for pretrained backbones and standard semantic-segmentation metrics. Geospatial preprocessing relies on the SNAP toolbox, GDAL, Rasterio, and PySAR for co-registration, calibration, and polarimetric handling. Yeo-Johnson $\lambda$ parameters are pre-fitted offline using scikit-learn. Edge optimisation uses ONNX export and NVIDIA TensorRT mixed precision. Experiment tracking and reproducible environments are managed with Weights \& Biases and Docker. Table~\ref{tab:software} lists the software stack.
+
+\begin{table}[!t]
+\caption{Software stack for ST-SARFormer.}
+\label{tab:software}
+\centering
+{\footnotesize
+\begin{tabular}{@{}p{0.32\linewidth}p{0.6\linewidth}@{}}
+\toprule
+\textbf{Component} & \textbf{Role}\\
+\midrule
+PyTorch 2.0 & Core deep-learning framework, dynamic graphs for MoE routing\\
+TorchVision, TorchMetrics & MobileNetV3-Small backbone, IoU/F1 metrics\\
+SNAP, GDAL, Rasterio, PySAR & SAR co-registration, calibration, polarimetry\\
+scikit-learn & Offline fitting of Yeo-Johnson $\lambda$ parameters\\
+ONNX, NVIDIA TensorRT & Mixed-precision export and edge compilation\\
+Weights \& Biases, Docker & Experiment tracking, reproducible environments\\
+Streamlit & Interactive dashboard for non-expert users\\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+Training of the four heavy ResNet-18 U-Net teachers and the ConvLSTM-equipped student was performed on an NVIDIA A100 (40\,GB VRAM); the distilled student is targeted at NVIDIA Jetson Xavier NX (15\,W power profile) for on-device validation. Local development used an Apple MacBook Pro M2 for pipeline scripting and CPU baselines.
+
+\section{Methodology}
+\label{sec:methodology}
+
+\subsection{Dataset and Experimental Splits}
+\label{sec:method:data}
+
+We train and evaluate on the SpaceNet6 SAR dataset~\cite{shermeyer2020spacenet6}, an X-band Capella Space corpus over Rotterdam, the Netherlands, with a Ground Sample Distance (GSD) of 0.5\,m and four polarimetric bands. Building footprints are provided as high-precision GeoJSON polygons. Tiles are systematically cropped from the 900$\!\times\!$900-pixel native size to 256$\!\times\!$256-pixel chips suitable for neural ingestion, and the dataset is partitioned 80/10/10 for training, validation, and test (the headline benchmarks additionally adopt a 70/15/15 split with the best-validation checkpoint for fair comparison with literature baselines). Auxiliary Sentinel-1 sequences inform temporal-window design via their 6--12-day repeat cycle. Table~\ref{tab:dataset} summarises the dataset specification, and Figures~\ref{fig:datasample}--\ref{fig:dataannot} show representative sample chips and annotation overlays.
+
+\begin{table}[!t]
+\caption{SpaceNet6 SAR dataset specification.}
+\label{tab:dataset}
+\centering
+{\footnotesize
+\begin{tabular}{@{}p{0.42\linewidth}p{0.5\linewidth}@{}}
+\toprule
+\textbf{Specification} & \textbf{Detail}\\
+\midrule
+Source & SpaceNet6 Challenge\\
+Location & Rotterdam, Netherlands\\
+Imagery type & Capella Space X-band SAR (4 polarimetric bands)\\
+Spatial resolution & 0.5\,m GSD\\
+Tile size & 900$\!\times\!$900 px (cropped to 256$\!\times\!$256)\\
+Total training samples & 3{,}401 chips\\
+Coordinate reference system & EPSG:32631\\
+Train/Val/Test split & 80/10/10 (alt.\ 70/15/15)\\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\linewidth]{figures/fig_dataset_sample.png}
+\caption{Representative SAR sample chips from the SpaceNet6 Capella Rotterdam corpus used to train ST-SARFormer.}
+\label{fig:datasample}
+\end{figure}
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\linewidth]{figures/fig_dataset_annotation.png}
+\caption{Building-footprint annotation overlays on representative Rotterdam SAR chips. Footprints are stored as high-precision GeoJSON polygons and rasterised at training time.}
+\label{fig:dataannot}
+\end{figure}
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\linewidth]{figures/fig_4_1_temporal_sar.png}
+\caption{Multi-temporal SAR acquisitions from the SpaceNet6 Rotterdam dataset, illustrating progressive urban changes captured across six time steps.}
+\label{fig:temporalsar}
+\end{figure}
+
+\subsection{GPU-Native Log-Yeo-Johnson Preprocessing}
+\label{sec:method:preproc}
+
+Raw SAR amplitudes follow a heavily right-skewed Rayleigh/Gamma distribution dominated by multiplicative speckle. Naive z-score normalisation crushes the dynamic range and yields unstable gradients; conversely, traditional CPU-side normalisation scripts become a DataLoader bottleneck that starves the GPU. \STSAR{} therefore implements normalisation as a PyTorch \texttt{nn.Module} executed entirely on GPU. Let $x \in \mathbb{R}^{B\times C\times H\times W}$ denote a batch of raw SAR tiles. The pipeline applies the following transformations in sequence.
+
+\noindent\textbf{Step 1 (logarithmic shift):}
+\begin{equation}
+x^{(1)} = \log(1 + x).
+\label{eq:log1p}
+\end{equation}
+This converts multiplicative speckle into additive noise and tames the right tail of the SAR Gamma distribution.
+
+\noindent\textbf{Step 2 (Yeo-Johnson power transform):} For a per-channel parameter $\lambda_c$ fitted offline on training statistics,
+\begin{equation}
+x^{(2)}_c = \begin{cases}
+\dfrac{(x^{(1)}_c + 1)^{\lambda_c} - 1}{\lambda_c}, & \lambda_c \neq 0,\\[4pt]
+\log\!\bigl(x^{(1)}_c + 1\bigr), & \lambda_c = 0.
+\end{cases}
+\label{eq:yj}
+\end{equation}
+Because $x^{(1)} \geq 0$ everywhere after Equation~\eqref{eq:log1p}, only the positive branch of the standard Yeo-Johnson formulation is required.
+
+\noindent\textbf{Step 3 (z-score standardisation):}
+\begin{equation}
+x^{(3)}_c = \dfrac{x^{(2)}_c - \mu_c}{\sigma_c},
+\label{eq:zscore}
+\end{equation}
+with per-channel $\mu_c$ and $\sigma_c$ also pre-fitted offline.
+
+The fitted parameters $\{\lambda_c, \mu_c, \sigma_c\}$ are stored as PyTorch buffers so that they migrate to GPU memory together with the model weights, and the entire transformation is differentiable, enabling end-to-end gradient flow if downstream learnable normalisation is desired. Figure~\ref{fig:logyj} visualises the histogram stabilisation produced by this pipeline on representative Rotterdam chips.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\linewidth]{figures/fig_4_5_logyj_pipeline.png}
+\caption{Visualisation of the Log-Yeo-Johnson preprocessing pipeline applied to SpaceNet6 SAR chips. Histograms before and after each step demonstrate progressive variance stabilisation.}
+\label{fig:logyj}
+\end{figure}
+
+\subsection{Spatial Feature Extraction}
+\label{sec:method:spatial}
+
+Each preprocessed SAR frame is passed through a MobileNetV3-Small encoder~\cite{howard2019mobilenetv3}, illustrated in Figure~\ref{fig:mobilenet}. Depth-wise separable convolutions and squeeze-and-excitation blocks capture high-level structural features---building contours, road borders, and vegetation textures---while keeping the parameter count low enough for edge deployment. The first convolutional layer is re-initialised to accept single-channel SAR input by averaging the original three RGB filters, preserving the rest of the ImageNet-pretrained weights and yielding an encoder output of 576 channels at the deepest stage.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=0.92\linewidth]{figures/fig_4_2_mobilenetv3.png}
+\caption{MobileNetV3-Small encoder architecture, modified to accept single-channel SAR input chips and to output multi-scale spatial feature maps.}
+\label{fig:mobilenet}
+\end{figure}
+
+\subsection{Temporal Evolution Modelling with ConvLSTM}
+\label{sec:method:convlstm}
+
+For a sequence of spatial feature maps $\{X_t\}_{t=1}^{T}$ produced by the encoder, a stacked ConvLSTM cell~\cite{shi2015convlstm} computes
+\begin{align}
+i_t &= \sigma(W_{xi}\!*\!X_t + W_{hi}\!*\!H_{t-1} + b_i),\label{eq:convlstm-i}\\
+f_t &= \sigma(W_{xf}\!*\!X_t + W_{hf}\!*\!H_{t-1} + b_f),\label{eq:convlstm-f}\\
+o_t &= \sigma(W_{xo}\!*\!X_t + W_{ho}\!*\!H_{t-1} + b_o),\label{eq:convlstm-o}\\
+g_t &= \tanh(W_{xg}\!*\!X_t + W_{hg}\!*\!H_{t-1} + b_g),\label{eq:convlstm-g}\\
+C_t &= f_t \odot C_{t-1} + i_t \odot g_t,\label{eq:convlstm-c}\\
+H_t &= o_t \odot \tanh(C_t),\label{eq:convlstm-h}
+\end{align}
+where $*$ denotes 2-D convolution with padding chosen to preserve the spatial dimensions, $\odot$ denotes element-wise multiplication, $\sigma$ is the logistic sigmoid, and $\{i_t, f_t, o_t, g_t\}$ are the input, forget, output, and candidate gates. The cell and hidden states $\{C_t, H_t\}$ retain 2-D structure throughout the sequence, ensuring that physical urban growth maps are reconstructed accurately. Per-step compute is $\mathcal{O}(1)$ in $T$, and the total cost is therefore $\mathcal{O}(T)$ versus the $\mathcal{O}(T^2)$ of vision-transformer attention, which makes long SAR stacks tractable on Jetson-class GPUs. Figure~\ref{fig:convlstm} sketches the temporal-fusion block.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=0.92\linewidth]{figures/fig_4_3_convlstm.png}
+\caption{ConvLSTM temporal-fusion architecture. Convolutional gates preserve 2-D spatial topology while modelling sequence dynamics at linear $\mathcal{O}(T)$ complexity.}
+\label{fig:convlstm}
+\end{figure}
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\linewidth]{figures/fig_4_6_temporal_result.png}
+\caption{Visual comparison of temporal evolution modelling for five distinct urban-change scenarios. Each column shows raw SAR sequences, ground-truth change maps, teacher predictions, and ST-SARFormer student predictions.}
+\label{fig:temporalresult}
+\end{figure}
+
+\subsection{Dynamic Mixture-of-Experts Decoder}
+\label{sec:method:moe}
+
+The decoder is a Dynamic MoE knowledge-distillation block. During training, four ResNet-18 U-Net teachers~\cite{ronneberger2015unet} specialise on per-task targets derived from the building mask through differentiable morphological operations on the GPU. Let $m \in \{0,1\}^{H\times W}$ be the building mask and $D_k$, $E_k$ denote dilation and erosion with kernel size $k$ via $\texttt{F.max\_pool2d}$. The four targets are summarised in Table~\ref{tab:tasktargets}.
+
+\begin{table}[!t]
+\caption{Morphology-derived per-task targets for the four teacher experts.}
+\label{tab:tasktargets}
+\centering
+{\footnotesize
+\begin{tabular}{@{}p{0.18\linewidth}p{0.36\linewidth}p{0.36\linewidth}@{}}
+\toprule
+\textbf{Expert} & \textbf{Physical interpretation} & \textbf{Target}\\
+\midrule
+$T_1$ Construction & Newly built footprints & $m$\\
+$T_2$ Demolition & Boundary ring of footprints & $\mathrm{clip}_{[0,1]}(D_5(m) - E_5(m))$\\
+$T_3$ Vegetation & Low-backscatter exterior & $\mathbf{1}[\,x < q_{0.30}(x)\,]\,(1-m)$\\
+$T_4$ Roads & Linear residual after opening & $\mathrm{clip}_{[0,1]}(m - D_3(E_5(m)))$\\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+The student predicts a soft attention vector $\boldsymbol{\alpha} = (\alpha_1,\ldots,\alpha_4) \in \Delta^3$ and a class logit map $\hat{y}$. A global average pool over the final ConvLSTM hidden state provides the routing context, which is mapped through a small MLP and softmax. Training minimises the composite loss
+\begin{equation}
+\mathcal{L}_{\text{total}} = \lambda_{\text{CE}}\,\mathcal{L}_{\text{CE}}(y,\hat{y}) + \lambda_{\text{KL}}\,\mathcal{L}_{\text{KL}}\!\left(\hat{y}\,\big\|\,\sum_i \alpha_i T_i(x)\right),
+\label{eq:loss}
+\end{equation}
+with $(\lambda_{\text{CE}},\lambda_{\text{KL}})=(0.7,0.3)$ and a softmax temperature $T=4$ on the KL term. This forces the student's softened logits to align with the attention-weighted fusion of teacher logits. Figure~\ref{fig:moe} illustrates the routing logic, and Algorithm~\ref{alg:training} formalises the full training procedure.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=0.85\linewidth]{figures/fig_4_4_moe_flowchart.png}
+\caption{Dynamic Mixture-of-Experts routing. The student emits routing weights that softly fuse four task-specialised teacher experts into a single distillation target.}
+\label{fig:moe}
+\end{figure}
+
+\begin{algorithm}[!t]
+\caption{ST-SARFormer Joint Distillation Procedure}
+\label{alg:training}
+\begin{algorithmic}[1]
+\REQUIRE Multi-temporal SAR mini-batch $X \in \mathbb{R}^{B\times T\times C\times H\times W}$, mask $m$
+\REQUIRE Student $\mathcal{S}_\theta$, frozen teachers $\{T_i\}_{i=1}^{4}$, normaliser $\mathcal{N}_\phi$
+\STATE $X' \leftarrow \mathcal{N}_\phi(X)$ \hfill // GPU Log-Yeo-Johnson
+\STATE Derive task targets $\{y_i\}_{i=1}^4$ from $m$ via Table~\ref{tab:tasktargets}
+\STATE $(\hat{y}, \boldsymbol{\alpha}) \leftarrow \mathcal{S}_\theta(X')$
+\STATE $\bar{T}(x) \leftarrow \sum_{i=1}^{4} \alpha_i\, T_i(X')$ \hfill // soft fusion
+\STATE $\mathcal{L} \leftarrow \lambda_{\text{CE}}\mathcal{L}_{\text{CE}}(y,\hat{y}) + \lambda_{\text{KL}}\mathcal{L}_{\text{KL}}(\hat{y}\,\|\,\bar{T}(x))$
+\STATE $\theta \leftarrow \theta - \eta\,\nabla_\theta \mathcal{L}$
+\RETURN updated student parameters $\theta$
+\end{algorithmic}
+\end{algorithm}
+
+\subsection{Urban Resilience Indicators}
+\label{sec:method:indicators}
+
+The multi-class change maps emitted by the student feed a resilience-indicator module. With $\text{B}_{t_k}$ the built-up area mask at time $t_k$ and a persistence area defined as the intersection of built-up regions across the temporal stack:
+\begin{equation}
+\text{UGR} = \frac{\text{B}_{t_2}-\text{B}_{t_1}}{\text{B}_{t_1}}\times 100\%,
+\label{eq:ugr}
+\end{equation}
+\begin{equation}
+\text{ISI} = \frac{\text{Persistent area}}{\text{Total area}}\times 100\%,
+\label{eq:isi}
+\end{equation}
+\begin{equation}
+\text{RI} = \frac{\text{SAR consistency}_{\text{post}}}{\text{SAR consistency}_{\text{pre}}},
+\label{eq:ri}
+\end{equation}
+\begin{equation}
+\text{UVS} = \frac{\text{Frequency of changes}}{\text{Time period}}.
+\label{eq:uvs}
+\end{equation}
+Figure~\ref{fig:indicators} summarises the data-aggregation, indicator-formulation, and stakeholder-decision stages.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\linewidth]{figures/fig_4_7_resilience_indicators.png}
+\caption{Structure of the urban-resilience indicators, showing data aggregation, indicator formulation, and stakeholder-decision stages.}
+\label{fig:indicators}
+\end{figure}
+
+\subsection{Edge Optimisation and User Interface}
+\label{sec:method:edge}
+
+The student is exported to ONNX and compiled with NVIDIA TensorRT in mixed FP16 precision; manual freezing of the ConvLSTM recurrent state during inference and explicit FP16 layer fusion brought tile latency down to 26\,ms on the Jetson Xavier NX. A Streamlit dashboard (Figure~\ref{fig:streamlit}) renders multi-temporal change maps, MoE expert routing weights, and the four resilience metrics; a separate edge-deployment monitor (Figure~\ref{fig:edge}) reports on-device latency, F1, mIoU, GPU utilisation, and power.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\linewidth]{figures/fig_4_8_streamlit_ui.png}
+\caption{Streamlit user interface for change-detection mapping, showing the SAR upload sidebar, multi-temporal frame strip, change map, MoE expert routing weights, and urban-resilience metric cards.}
+\label{fig:streamlit}
+\end{figure}
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\linewidth]{figures/fig_4_9_edge_dashboard.png}
+\caption{Edge-deployment verification dashboard on NVIDIA Jetson Xavier NX: latency $\approx$26\,ms, F1 $=$ 94.5\,\%, mIoU $=$ 89.2\,\%, GPU utilisation 71\,\%, power 12.4\,W.}
+\label{fig:edge}
+\end{figure}
+
+\section{Implementation Details}
+\label{sec:implementation}
+
+\subsection{Hyperparameters and Training Schedule}
+\label{sec:impl:hyper}
+
+Table~\ref{tab:hyper} summarises the principal hyperparameters used to train both the four-teacher ensemble and the distilled student. Both networks use the AdamW optimiser with cosine decay, batch size 8, and 40 epochs; the student additionally activates the composite distillation loss in Equation~\eqref{eq:loss}.
+
+\begin{table}[!t]
+\caption{Hyperparameter summary for the teacher ensemble and the distilled student.}
+\label{tab:hyper}
+\centering
+{\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lll@{}}
+\toprule
+\textbf{Hyperparameter} & \textbf{Teacher} & \textbf{Student}\\
+\midrule
+Backbone & ResNet-18 U-Net & MobileNetV3-Small + ConvLSTM\\
+Optimiser & AdamW & AdamW\\
+Initial LR & $1\!\times\!10^{-3}$ & $1\!\times\!10^{-3}$\\
+LR schedule & Cosine, $T_{\max}{=}40$ & Cosine, $T_{\max}{=}40$\\
+Weight decay & $1\!\times\!10^{-4}$ & $1\!\times\!10^{-4}$\\
+Batch size & 8 & 8\\
+Temporal window $T$ & --- & 4\\
+Distillation temperature & --- & 4\\
+$(\lambda_{\text{CE}},\lambda_{\text{KL}})$ & --- & $(0.7,0.3)$\\
+Epochs & 40 & 40\\
+Hardware & NVIDIA A100 (40\,GB) & NVIDIA A100 (40\,GB)\\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\subsection{GPU Log-Yeo-Johnson Preprocessor (Reference Listing)}
+\label{sec:impl:listing-pre}
+
+Listing~\ref{lst:logyj} provides a self-contained PyTorch \texttt{nn.Module} that implements Equations~\eqref{eq:log1p}--\eqref{eq:zscore} entirely on GPU. The fitted parameters are stored as PyTorch buffers so they migrate to the same device as the model with a single \texttt{.to(device)} call.
+
+\begin{lstlisting}[caption={GPU-resident Log-Yeo-Johnson preprocessor.},label={lst:logyj}]
+class SARGPUPreprocessor(nn.Module):
+    """Eliminates CPU bottleneck by running on GPU."""
+    def __init__(self, param_path='sar_norm_params.pt'):
+        super().__init__()
+        params = torch.load(param_path, weights_only=True)
+        self.register_buffer('lambdas',
+            params['lambdas'].view(1, -1, 1, 1))
+        self.register_buffer('means',
+            params['means'].view(1, -1, 1, 1))
+        self.register_buffer('stds',
+            params['stds'].view(1, -1, 1, 1))
+
+    def forward(self, x):
+        x_log = torch.log1p(x)               # Step 1
+        zero  = (self.lambdas == 0)
+        safe  = torch.where(zero,
+                  torch.ones_like(self.lambdas),
+                  self.lambdas)
+        yj_x  = torch.where(zero,            # Step 2
+                  torch.log(x_log + 1.0),
+                  (torch.pow(x_log + 1.0, self.lambdas)
+                   - 1.0) / safe)
+        return (yj_x - self.means) / self.stds  # Step 3
+\end{lstlisting}
+
+\subsection{Dynamic Attention Fusion (Reference Listing)}
+\label{sec:impl:listing-moe}
+
+Listing~\ref{lst:moe} shows the Dynamic MoE attention layer used to fuse the four teacher experts. The router is intentionally lightweight: a global pool followed by a two-layer MLP and a softmax produces the routing weights $\boldsymbol{\alpha}$ for each input.
+
+\begin{lstlisting}[caption={Dynamic Mixture-of-Experts attention fusion.},label={lst:moe}]
+class DynamicAttentionFusion(nn.Module):
+    def __init__(self, in_channels, num_teachers=4):
+        super().__init__()
+        self.global_pool = nn.AdaptiveAvgPool2d(1)
+        self.fc = nn.Sequential(
+            nn.Linear(in_channels, in_channels // 2),
+            nn.ReLU(inplace=True),
+            nn.Linear(in_channels // 2, num_teachers))
+
+    def forward(self, student_features):
+        b = student_features.size(0)
+        ctx = self.global_pool(student_features).view(b, -1)
+        return F.softmax(self.fc(ctx), dim=1)  # alphas
+\end{lstlisting}
+
+\subsection{Hardware Profiles}
+\label{sec:impl:hardware}
+
+Table~\ref{tab:hardware} summarises the hardware used during training and edge validation. The training cluster (A100, 40\,GB) is required only for the teacher ensemble; final inference targets the Jetson Xavier NX configured at 15\,W to emulate a realistic field-drone deployment envelope.
+
+\begin{table}[!t]
+\caption{Hardware profiles for training and edge deployment.}
+\label{tab:hardware}
+\centering
+{\footnotesize
+\begin{tabular}{@{}p{0.30\linewidth}p{0.30\linewidth}p{0.32\linewidth}@{}}
+\toprule
+\textbf{Phase} & \textbf{Hardware} & \textbf{Role}\\
+\midrule
+Model training & NVIDIA A100, 40\,GB & 4-teacher ensemble + student\\
+Edge testing & NVIDIA Jetson Xavier NX & 15\,W FP16 inference\\
+Local development & Apple MacBook Pro M2 & Pipeline scripting, CPU baselines\\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\section{Experimental Analysis}
+\label{sec:experiments}
+
+\subsection{Setup and Metrics}
+\label{sec:exp:setup}
+
+The student and teacher ensemble were trained on an NVIDIA A100 with batch size 8 for 40 epochs, using a temporal window of $T=4$ Capella X-band acquisitions over Rotterdam. Reported metrics are pixel-wise precision, recall, F1, mean Intersection-over-Union (mIoU), and Area-Under-the-ROC-Curve (AUC), with per-class confusion matrices for the construction and demolition heads.
+
+\subsection{Training Dynamics}
+\label{sec:exp:train}
+
+Figure~\ref{fig:acc} shows pixel-accuracy convergence. The teacher saturates near 99.2\,\% while the student tracks at 98.5\,\%---a stable, narrow gap that confirms the soft router successfully transfers ensemble inductive bias. Figure~\ref{fig:loss} reports the composite cross-entropy plus KL-divergence loss; both decay smoothly with no overfitting at epoch 40.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=0.92\linewidth]{figures/fig_5_1_accuracy_curves.png}
+\caption{Per-epoch pixel-accuracy curves for the teacher ensemble and the distilled ST-SARFormer student on the SpaceNet6 validation split.}
+\label{fig:acc}
+\end{figure}
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=0.92\linewidth]{figures/fig_5_2_loss_curves.png}
+\caption{Composite cross-entropy plus KL-divergence loss curves for the teacher ensemble and the ST-SARFormer student over 40 training epochs.}
+\label{fig:loss}
+\end{figure}
+
+\subsection{Per-Class Metrics}
+\label{sec:exp:perclass}
+
+Table~\ref{tab:perclass} reports per-class precision, recall, and F1 for the distilled student on the Rotterdam test split. The construction and demolition heads dominate the error budget given their dense pixel coverage; vegetation and roads are inherently rarer pixel classes but still attain F1 near 0.90.
+
+\begin{table}[!t]
+\caption{Per-class precision, recall, and F1 for the distilled student.}
+\label{tab:perclass}
+\centering
+{\footnotesize
+\setlength{\tabcolsep}{6pt}
+\begin{tabular}{lccc}
+\toprule
+\textbf{Class} & \textbf{Precision} & \textbf{Recall} & \textbf{F1}\\
+\midrule
+Construction & 0.952 & 0.945 & 0.948\\
+Demolition   & 0.955 & 0.947 & 0.951\\
+Vegetation   & 0.911 & 0.892 & 0.901\\
+Roads        & 0.903 & 0.879 & 0.891\\
+\midrule
+\textbf{Macro average} & \textbf{0.930} & \textbf{0.916} & \textbf{0.923}\\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\subsection{Confusion Matrices and ROC/PR Analysis}
+\label{sec:exp:cm}
+
+Confusion matrices for the construction and demolition heads of the distilled student are reported in Figures~\ref{fig:cmcons}--\ref{fig:cmdemo}. The construction head reports F1 $\approx$ 0.948 (TP 14\,230, FN 830, FP 720) and the demolition head F1 $\approx$ 0.951 (TP 12\,410, FN 695, FP 580). ROC and Precision-Recall curves are shown in Figures~\ref{fig:roc}--\ref{fig:pr}: teacher AUC $=$ 0.992, student AUC $=$ 0.985, and the student maintains stable precision at high recall, a desirable property for disaster response where false negatives are costly.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=0.85\linewidth]{figures/fig_5_3_cm_construction.png}
+\caption{Confusion matrix for the building-construction head of the distilled ST-SARFormer student.}
+\label{fig:cmcons}
+\end{figure}
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=0.85\linewidth]{figures/fig_5_4_cm_demolition.png}
+\caption{Confusion matrix for the demolition head of the distilled ST-SARFormer student.}
+\label{fig:cmdemo}
+\end{figure}
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=0.85\linewidth]{figures/fig_5_5_roc_curves.png}
+\caption{ROC curves for binary change detection on the Rotterdam test set. Teacher ensemble AUC $=$ 0.992; distilled ST-SARFormer student AUC $=$ 0.985.}
+\label{fig:roc}
+\end{figure}
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=0.85\linewidth]{figures/fig_5_6_pr_curve.png}
+\caption{Precision-Recall curves for the teacher ensemble and the ST-SARFormer student on the multi-class Rotterdam test split.}
+\label{fig:pr}
+\end{figure}
+
+\subsection{Headline Results and Comparative Analysis}
+\label{sec:exp:headline}
+
+Figure~\ref{fig:f1bar} and Table~\ref{tab:headline} compare the SpaceNet6 U-Net baseline (ResNet-34 backbone), an HRNet-W48 reference, the four-expert teacher ensemble, and the distilled \STSAR{} student on the Rotterdam test split. The distilled student achieves F1 $=$ 0.945 and mIoU $=$ 0.892---retaining 97.9\,\% of the teacher's F1 (0.945/0.965)---with only 9.0\,M parameters and a 34\,MB on-disk footprint, dropping inference time to 26\,ms on Jetson Xavier NX. Compared with the baseline U-Net, this represents a +10.7-point F1 improvement at 2.7$\times$ smaller parameter count and 3.7$\times$ faster inference; compared with HRNet-W48, a +6.3-point F1 gain at one-seventh the parameter budget.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=0.92\linewidth]{figures/fig_5_7_f1_bar_chart.png}
+\caption{Comparative F1-score and mIoU on the Rotterdam test split. Parameter counts are annotated above each bar; the distilled ST-SARFormer student is highlighted in orange.}
+\label{fig:f1bar}
+\end{figure}
+
+\begin{table}[!t]
+\caption{Comparative performance on the Rotterdam SpaceNet6 test split.}
+\label{tab:headline}
+\centering
+{\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lrrrrrr}
+\toprule
+\textbf{Model} & \textbf{F1} & \textbf{mIoU} & \textbf{AUC} & \textbf{Params} & \textbf{Size} & \textbf{Lat.}\\
+\midrule
+Baseline U-Net (ResNet-34) & 0.838 & 0.721 & 0.961 & 24.4\,M & 92\,MB  & 95\,ms\\
+HRNet-W48 (reference)      & 0.882 & 0.778 & 0.974 & 65.8\,M & 256\,MB & 180\,ms\\
+Teacher Ensemble (4 U-Nets)& \textbf{0.965} & \textbf{0.921} & \textbf{0.992} & 57.2\,M & 224\,MB & 140\,ms\\
+ST-SARFormer Student       & 0.945 & 0.892 & 0.985 & \textbf{9.0\,M} & \textbf{34\,MB} & \textbf{26\,ms}\\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\subsection{Latency Breakdown on Jetson Xavier NX}
+\label{sec:exp:latency}
+
+Table~\ref{tab:latency} reports a per-stage latency profile on the Jetson Xavier NX 15\,W profile, averaged over 500 test chips. The Log-Yeo-Johnson preprocessor contributes only 2\,ms because it is fused into the GPU graph; the dominant cost is the ConvLSTM temporal block, which still scales linearly in $T$.
+
+\begin{table}[!t]
+\caption{Per-stage latency on Jetson Xavier NX (FP16, 15\,W).}
+\label{tab:latency}
+\centering
+{\footnotesize
+\setlength{\tabcolsep}{6pt}
+\begin{tabular}{lr}
+\toprule
+\textbf{Stage} & \textbf{Latency (ms)}\\
+\midrule
+Log-Yeo-Johnson preprocessing  & 2.0\\
+MobileNetV3-Small encoder ($\times T$) & 9.2\\
+ConvLSTM temporal block        & 10.5\\
+Decoder $+$ MoE attention      & 3.1\\
+Resilience indicator synthesis & 1.2\\
+\midrule
+\textbf{End-to-end mean ($\pm$ std)} & \textbf{26.0 $\pm$ 1.8}\\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\subsection{Histogram Normalisation Verification}
+\label{sec:exp:hist}
+
+Figure~\ref{fig:hist} verifies that the GPU Log-Yeo-Johnson stage shifts the raw right-skewed Gamma intensity distribution into an approximately Gaussian, symmetric histogram, which is essential for stable gradient-based optimisation in the spatial encoder.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=0.92\linewidth]{figures/fig_5_8_histogram_norm.png}
+\caption{Pixel-intensity histograms of a Rotterdam SAR chip before (left, raw Gamma) and after (right, Log-Yeo-Johnson) GPU-accelerated preprocessing.}
+\label{fig:hist}
+\end{figure}
+
+\subsection{Ablation Studies}
+\label{sec:exp:abl}
+
+Table~\ref{tab:ablation} consolidates four ablations that confirm the value of each architectural choice. Removing the GPU Log-Yeo-Johnson stage and reverting to a CPU z-score pipeline drops F1 by 1.7 points and triples per-batch DataLoader latency. Reducing the temporal window from $T=4$ to $T=2$ drops F1 from 0.945 to 0.904 ($-4.1$ points). Replacing the ConvLSTM with a hand-crafted bi-temporal frame difference fed into the same decoder yields F1 $=$ 0.871 ($-3.3$ points further). Finally, replacing the dynamic MoE router with a static uniform average of the four teachers (all $\alpha_i = 0.25$) drops F1 by 1.4 points and removes the per-input adaptivity entirely.
+
+\begin{table}[!t]
+\caption{Ablation study on the Rotterdam test split.}
+\label{tab:ablation}
+\centering
+{\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lcc}
+\toprule
+\textbf{Configuration} & \textbf{F1} & \textbf{$\Delta$F1}\\
+\midrule
+Full ST-SARFormer (ours)              & 0.945 & ---\\
+$-$ GPU Log-Yeo-Johnson (CPU z-score) & 0.928 & $-0.017$\\
+Temporal window $T = 2$               & 0.904 & $-0.041$\\
+Frame-difference encoder (no ConvLSTM)& 0.871 & $-0.074$\\
+Static MoE ($\alpha_i \equiv 0.25$)   & 0.931 & $-0.014$\\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\subsection{Edge-Deployment Verification}
+\label{sec:exp:edge}
+
+Across 500 Rotterdam test chips on the Jetson Xavier NX (15\,W profile), the FP16-compiled student logged a mean tile latency of 26\,ms ($\pm$1.8\,ms), F1 $=$ 94.5\,\%, mIoU $=$ 89.2\,\%, peak VRAM under 200\,MB, and average board temperature near 58\,$^\circ$C with no thermal throttling over a 30-minute stress test. The on-device numbers match the FP32 A100 reference within measurement noise, confirming that aggressive quantisation does not materially degrade spatial accuracy.
+
+\section{Discussion}
+\label{sec:discussion}
+
+\subsection{Principal Findings}
+\label{sec:disc:findings}
+
+Three findings are worth highlighting. First, GPU-resident normalisation is more impactful than typically assumed: the Log-Yeo-Johnson \texttt{nn.Module} not only stabilises optimisation but removes the DataLoader bottleneck that, in our profiling, accounts for the majority of training-epoch wall-clock time when normalisation is implemented on the CPU. Second, ConvLSTM remains an excellent fit for SAR sequences when edge deployment is a constraint: its $\mathcal{O}(T)$ scaling and 2-D state representation outperform both a hand-crafted frame difference and a transformer attention block within the Jetson Xavier NX memory envelope. Third, MoE distillation is genuinely useful only when the teachers see different supervisory signals; the morphology-derived per-task targets in Table~\ref{tab:tasktargets} are essential to enforce this diversity.
+
+\subsection{Operational Implications}
+\label{sec:disc:ops}
+
+For municipal authorities and disaster-response coordinators, \STSAR{} converts a previously opaque SAR research workflow into an auditable decision-support pipeline. Urban Growth Rate offers a quantitative basis for zoning compliance and sprawl monitoring; the Infrastructure Stability Index informs maintenance budgets; the Recovery Index tracks rebuilding after disasters; and the Urban Volatility Score localises high-risk neighbourhoods. Because the entire pipeline runs on a Jetson-class device, it can be deployed in disconnected environments---disaster zones, drones, mobile field laboratories---without incurring round-trip latency to a cloud back end.
+
+\subsection{Limitations}
+\label{sec:disc:lim}
+
+Several limitations remain. First, the current evaluation focuses on Rotterdam, which is comparatively well structured; cross-city generalisation to dense, informal settlements (Mumbai, Jakarta, Dhaka) requires domain adaptation. Second, the pipeline operates on single-channel ($VV$) intensity chips for compactness; full quad-polarimetric or dual-polarisation Sentinel-1 ($VV+VH$) input would likely improve vegetation and roads discrimination, which currently lag construction and demolition by 4--6 F1 points. Third, the system reports point-estimate change probabilities. Adding Monte-Carlo dropout or deep-ensemble uncertainty estimates would let the dashboard surface confidence intervals around each resilience indicator, particularly valuable during active disaster response. Fourth, although the FP16 compilation matches FP32 accuracy within measurement noise, INT8 quantisation has not yet been evaluated and could further reduce energy consumption.
+
+\section{Conclusion}
+\label{sec:conclusion}
+
+This paper presented \STSAR{}, an edge-deployable, multi-temporal SAR change-detection framework that addresses three coupled bottlenecks of contemporary urban remote sensing: CPU-bound preprocessing, transformer-quadratic temporal modelling, and prohibitive deployment footprints. A GPU-resident Log-Yeo-Johnson normaliser, a ConvLSTM temporal-fusion encoder, and a Dynamic Mixture-of-Experts knowledge-distillation decoder together compress a 224\,MB four-teacher ensemble into a 34\,MB, 9.0\,M-parameter student that retains 97.9\,\% of the teacher's F1 on the SpaceNet6 Rotterdam benchmark while running in 26\,ms per tile on a Jetson Xavier NX. Pixel-wise change maps are translated into four urban-resilience indicators---Urban Growth Rate, Infrastructure Stability Index, Recovery Index, and Urban Volatility Score---and surfaced through an interactive Streamlit dashboard, closing the loop between deep-learning research and operational urban governance. Future work includes full quad-polarimetric input, self-supervised pre-training on unlabelled Sentinel-1 stacks, longer temporal windows under refined TensorRT layer fusion, integration with disaster-response platforms (UN-SPIDER, Copernicus EMS), Monte-Carlo dropout uncertainty estimation, INT8 quantisation, and cross-city domain adaptation toward Mumbai, Jakarta, and Dhaka. The combination of edge deployability and resilience-relevant indicators positions \STSAR{} as a step toward globally deployable, all-weather urban-monitoring systems for resilient and sustainable cities.
+
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+
+\begin{IEEEbiography}[{\includegraphics[width=1in,height=1.25in,clip,keepaspectratio]{aman.jpeg}}]{Aman Kumar}
+is pursuing a Bachelor of Technology in Electronics and Communication Engineering at Vellore Institute of Technology, Chennai, India. His research interests include synthetic aperture radar analytics, edge AI, and efficient deep learning for remote sensing.
+\end{IEEEbiography}
+
+\begin{IEEEbiography}[{\includegraphics[width=1in,height=1.25in,clip,keepaspectratio]{harsh.jpeg}}]{Harsh Kumar}
+is pursuing a Bachelor of Technology in Electronics and Communication Engineering at Vellore Institute of Technology, Chennai, India. His research interests include knowledge distillation, mixture-of-experts architectures, and embedded GPU deployment of deep models for geospatial applications.
+\end{IEEEbiography}
+
+\begin{IEEEbiography}[{\includegraphics[width=1in,height=1.25in,clip,keepaspectratio]{Rishabh.png}}]{Rishabh Kumar}
+is pursuing a Bachelor of Technology in Electronics and Communication Engineering at Vellore Institute of Technology, Chennai, India. His research interests include spatio-temporal modelling, ConvLSTM-based sequence learning, and resilience analytics for smart cities.
+\end{IEEEbiography}
+
+\begin{IEEEbiography}[{\includegraphics[width=1in,height=1.25in,clip,keepaspectratio]{dheeren.jpg}}]{Dheeren Ku Mahapatra} received the B.Tech.\ degree in Electronics and Telecommunication Engineering from Biju Patnaik University of Technology, Rourkela, India, in 2010, the M.Tech.\ degree in Communication Systems Engineering from Veer Surendra Sai University of Technology, Burla, India, in 2013, and the Ph.D.\ degree from the National Institute of Technology, Rourkela, India, in 2019, with a thesis on the Modelling of SAR Clutter for MAP-based Speckle Suppression. He is currently a Senior Assistant Professor with the School of Electronics Engineering (SENSE), Vellore Institute of Technology, Chennai. His research interests include SAR clutter modelling, SAR speckle suppression, CFAR detector design for imaging RADAR systems, SAR image compression, and the modelling of composite fading channels.
+\end{IEEEbiography}
+
+\begin{IEEEbiography}[{\includegraphics[width=1in,height=1.25in,clip,keepaspectratio]{SOURABH.jpg}}]{Sourabh Paul}
+received the B.E.\ degree in Electronics and Telecommunication Engineering from Tripura Institute of Technology, Tripura, India, in 2011, the M.Tech.\ degree in Electronics and Communication Engineering from the National Institute of Technology, Agartala, India, in 2014, and the Ph.D.\ degree in Electronics and Communication Engineering from the National Institute of Technology, Rourkela, India, in 2019. He is currently an Associate Professor with the School of Electronics Engineering (SENSE), Vellore Institute of Technology (VIT), Chennai, with nearly ten years of research and teaching experience. His research interests include image registration, image matching, remote sensing image processing, and edge detection. He has authored or co-authored numerous IEEE Geoscience and Remote Sensing Letters, IEEE Journal of Selected Topics in Applied Earth Observations and Remote Sensing, and other research articles on remote sensing image processing.
+\end{IEEEbiography}
+
+\EOD
+
+\end{document}

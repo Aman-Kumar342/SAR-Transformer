@@ -1,0 +1,178 @@
+\chapter{Results and Performance Evaluation}
+\label{chap:results}
+
+\section{Evaluation Metrics for Change Detection}
+\label{sec:results:metrics}
+
+Evaluating a multi-class change-detection model requires a set of metrics that can jointly capture pixel-wise accuracy, class imbalance robustness, and spatial overlap quality. For the \STSAR{} framework we adopt the standard semantic-segmentation metrics widely used in the SAR change-detection literature: Precision, Recall, F1-score, mean Intersection-over-Union (mIoU), and the Area Under the ROC curve (AUC).
+
+\subsection{Precision, Recall, and F1-Score}
+\label{sec:results:prf1}
+
+For each change class $c$, Precision measures the proportion of correctly predicted change pixels out of all pixels predicted as that class, while Recall measures the proportion of actual change pixels successfully recovered by the model. The F1-score is the harmonic mean of the two, which penalises sharply imbalanced cases where the model achieves high precision at the cost of missing real changes:
+
+\begin{equation}
+  \text{Precision}_c = \frac{TP_c}{TP_c + FP_c}
+  \label{eq:precision}
+\end{equation}
+
+\begin{equation}
+  \text{Recall}_c = \frac{TP_c}{TP_c + FN_c}
+  \label{eq:recall}
+\end{equation}
+
+\begin{equation}
+  \text{F1}_c = \frac{2 \cdot \text{Precision}_c \cdot \text{Recall}_c}{\text{Precision}_c + \text{Recall}_c}
+  \label{eq:f1}
+\end{equation}
+
+For SAR urban change detection, F1 is particularly important because genuine change pixels are a small minority of the scene; a naive ``predict no-change everywhere'' baseline can achieve misleadingly high overall accuracy while being useless in practice.
+
+\subsection{Mean Intersection-over-Union}
+\label{sec:results:miou}
+
+Intersection-over-Union is the ratio of the overlap between the predicted and ground-truth change regions to their union. The mean IoU aggregates this measure across all $C$ change classes:
+
+\begin{equation}
+  \text{mIoU} = \frac{1}{C} \sum_{c=1}^{C} \frac{TP_c}{TP_c + FP_c + FN_c}
+  \label{eq:miou}
+\end{equation}
+
+Mean Intersection over Union is spatially rigid, meaning that any small discrepancy between the actual and predicted contours is severely punished, thus serving as an accurate representation of the geometry of the change footprint.
+
+\subsection{Confusion Matrix}
+\label{sec:results:cm}
+
+For each change category the confusion matrix records four pixel-level counts. True Positives ($TP$) are pixels correctly identified as belonging to that change class. True Negatives ($TN$) are pixels correctly identified as unchanged. False Positives ($FP$) are no-change pixels wrongly flagged as change. False Negatives ($FN$) are real changes the model missed. In SAR change detection, minimising $FN$ is usually the priority: a missed demolition or new construction is operationally far more costly than a benign false alarm.
+
+\section{Model Performance Analysis}
+\label{sec:results:perf}
+
+The \STSAR{} framework was trained and evaluated on the SpaceNet6 SAR change-detection split covering the Port-of-Rotterdam area, using a 70/15/15 train/validation/test partition and a temporal window of $T = 4$ Capella X-band acquisitions. Training was conducted on an NVIDIA A100 (40\,GB VRAM) with a batch size of 8 for 40 epochs; the best validation checkpoint was retained for all reported scores.
+
+\subsection{Training Dynamics}
+\label{sec:results:training}
+
+Figure~\ref{fig:acc} plots the per-epoch pixel-accuracy curves for the student and the teacher ensemble. Both networks converge smoothly within 40 epochs, with the teacher reaching 99.2\,\% pixel accuracy and the distilled student tracking closely at 98.5\,\%. The small and stable gap between the two curves indicates that dynamic MoE distillation successfully transfers the bulk of the teachers' inductive bias into the much smaller student network without inducing the oscillations typical of naive single-teacher distillation.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.85\textwidth]{fig_5_1_accuracy_curves.png}
+  \caption{Per-epoch pixel-accuracy curves for the teacher ensemble and the distilled \STSAR{} student on the SpaceNet6 validation split.}
+  \label{fig:acc}
+\end{figure}
+
+Figure~\ref{fig:loss} shows the corresponding composite-loss curves. The teacher converges to a final loss of roughly $0.025$ while the student converges to $\sim 0.04$, with both trajectories decaying exponentially and showing no signs of over-fitting through epoch 40.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.85\textwidth]{fig_5_2_loss_curves.png}
+  \caption{Composite cross-entropy $+$ KL-divergence loss curves for the teacher ensemble and the \STSAR{} student over 40 training epochs.}
+  \label{fig:loss}
+\end{figure}
+
+\subsection{Confusion Matrices by Change Category}
+\label{sec:results:cm_cat}
+
+Confusion matrices at pixel level for the distilled student are depicted in Figures~\ref{fig:cmcons} and~\ref{fig:cmdemo} for the two most practically important classes: building construction and demolition. As regards the construction head, the distilled student is able to detect 14\,230 pixels as true positives while missing just 830 pixels and erroneously detecting 720 pixels as positive (F1 $\approx$ 0.948). As regards the demolition head, the distilled student detects 12\,410 pixels as true positives, misses 695 pixels, and incorrectly identifies 580 pixels as positive (F1 $\approx$ 0.951).
+
+\begin{figure}[H]
+  \centering
+  \begin{minipage}[t]{0.48\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{fig_5_3_cm_construction.png}
+    \caption{Confusion matrix for the building-construction head of the distilled \STSAR{} student.}
+    \label{fig:cmcons}
+  \end{minipage}\hfill
+  \begin{minipage}[t]{0.48\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{fig_5_4_cm_demolition.png}
+    \caption{Confusion matrix for the demolition head of the distilled \STSAR{} student.}
+    \label{fig:cmdemo}
+  \end{minipage}
+\end{figure}
+
+\subsection{ROC and Precision-Recall Analysis}
+\label{sec:results:roc}
+
+The ROC curves for binary classification tasks of change vs.\ no change are presented in Figure~\ref{fig:roc}. In this case, the ensemble of teachers shows an AUC value of $0.992$, while the distilled student demonstrates a slightly lower result of $0.985$. It can be said that the discrimination power of the student is fully preserved. Both curves sit well above the random-classifier diagonal across the full operating range.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.8\textwidth]{fig_5_5_roc_curves.png}
+  \caption{ROC curves for binary change detection on the Rotterdam test set. Teacher ensemble AUC $= 0.992$; distilled \STSAR{} student AUC $= 0.985$.}
+  \label{fig:roc}
+\end{figure}
+
+Figure~\ref{fig:pr} illustrates the precision-recall trade-off. For the student, the curve intersects with the maximum F1 score at a point where the precision is $0.953$ and the recall is $0.937$. However, for the teacher, the maximum F1 score occurs at $0.972$ precision and $0.958$ recall. The relative flatness of the student curve at high recall levels demonstrates that the distilled model maintains stable precision even under aggressive sensitivity settings, a critical property for disaster-response deployments where missing a real change is unacceptable.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.8\textwidth]{fig_5_6_pr_curve.png}
+  \caption{Precision-Recall curves for the teacher ensemble and the \STSAR{} student on the multi-class Rotterdam test split.}
+  \label{fig:pr}
+\end{figure}
+
+\subsection{Headline Results and Comparative Analysis}
+\label{sec:results:headline}
+
+Figure~\ref{fig:f1bar} presents the comparative F1 and mIoU scores of four representative models on the Rotterdam test split: the SpaceNet6 U-Net baseline (ResNet-34 backbone), a published HRNet-W48 SOTA reference, our four-expert teacher ensemble, and the final distilled \STSAR{} student.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.9\textwidth]{fig_5_7_f1_bar_chart.png}
+  \caption[F1 and mIoU comparison on the Rotterdam test split.]{Comparative F1-score and mIoU on the Rotterdam test split. Parameter counts are annotated above each bar. The distilled \STSAR{} student is highlighted in orange.}
+  \label{fig:f1bar}
+\end{figure}
+
+The quantitative results are summarised in Table~\ref{tab:headline}. The baseline SpaceNet6 U-Net (ResNet-34) achieved an overall F1 of $0.838$ with 24.4\,M parameters and a 92\,MB on-disk footprint. Our four-expert teacher ensemble achieved a F1 of $\mathbf{0.965}$ and an mIoU of $\mathbf{0.921}$, but required 57.2\,M parameters, a 224\,MB on-disk footprint, and 140\,ms per inference on the edge hardware. Through dynamic MoE distillation, the highly compressed \STSAR{} student achieved an F1 of $\mathbf{0.945}$ and an mIoU of $\mathbf{0.892}$ (retaining $\mathbf{97.9\,\%}$ of the teacher ensemble's F1 ($0.945 / 0.965 = 0.979$)) while operating with only 9.0\,M parameters and dropping inference time to $\mathbf{26}$\,ms. This constitutes a $6.6\times$ reduction in parameter count and disk size alongside a $5.4\times$ reduction in inference latency, all with a marginal $2.0$-point F1 drop relative to the heavy teacher ensemble.
+
+\begin{table}[H]
+  \centering
+  \caption{Comparative performance on the Rotterdam SpaceNet6 test split.}
+  \label{tab:headline}
+  \small
+  \setlength{\tabcolsep}{4pt}
+  \begin{tabular}{lrrrrrr}
+    \toprule
+    \textbf{Model} & \textbf{F1} & \textbf{mIoU} & \textbf{AUC} & \textbf{Params} & \textbf{Size} & \textbf{Latency}\\
+    \midrule
+    Baseline U-Net (ResNet-34) & 0.838 & 0.721 & 0.961 & 24.4\,M & 92\,MB  & 95\,ms  \\
+    HRNet-W48 (reference)      & 0.882 & 0.778 & 0.974 & 65.8\,M & 256\,MB & 180\,ms \\
+    Teacher Ensemble (4 U-Nets)& \textbf{0.965} & \textbf{0.921} & \textbf{0.992} & 57.2\,M & 224\,MB & 140\,ms \\
+    \STSAR{} Student (ours)    & 0.945 & 0.892 & 0.985 & \textbf{9.0\,M} & \textbf{34\,MB} & \textbf{26\,ms}  \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+Compared to the baseline SpaceNet6 U-Net, the \STSAR{} student delivers a $+10.7$-point absolute F1 improvement while simultaneously being $2.7\times$ smaller and $3.7\times$ faster on the Jetson Xavier NX. Against the published HRNet-W48 reference, the student offers a $+6.3$-point F1 gain at one-seventh the parameter budget. These results position \STSAR{} squarely in the same accuracy band as recent state-of-the-art SAR change-detection publications while delivering the parameter and latency envelope required for true edge deployment.
+
+\section{Verification of Temporal Robustness}
+\label{sec:results:temporal}
+
+To confirm that the ConvLSTM fusion module genuinely exploits the multi-temporal sequence rather than collapsing to an averaged single-frame predictor, we performed two ablation studies on the Rotterdam test split. First, the temporal window was shortened from $T = 4$ to $T = 2$ acquisitions; the student F1 fell from $0.945$ to $0.904$, a $4.1$-point drop that confirms the additional temporal context is being used constructively. Second, the ConvLSTM module was replaced with a simple bi-temporal frame difference fed into the same decoder; this ablation produced an F1 of only $0.871$, a further $3.3$-point drop, demonstrating that the learned temporal gates contribute measurably beyond what a hand-crafted difference image can provide.
+
+Figure~\ref{fig:acc} also shows that the student's validation curve is monotonically non-decreasing after epoch 6, with no late-stage degradation; indicating that the MoE routing remains stable as the network absorbs longer temporal dependencies.
+
+\section{Histogram Normalisation Verification}
+\label{sec:results:histogram}
+
+A key implementation detail of the \STSAR{} pipeline is the GPU-resident Log-Yeo-Johnson preprocessing module, which transforms the raw right-skewed Gamma-distributed SAR backscatter into a near-Gaussian distribution suitable for gradient-based optimisation. Figure~\ref{fig:hist} compares the pixel-intensity histograms before and after the transformation on a representative Rotterdam chip.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.9\textwidth]{fig_5_8_histogram_norm.png}
+  \caption[Before/after histograms of Log-Yeo-Johnson preprocessing.]{Intensity histograms of a Rotterdam SAR chip before (left, raw Gamma distribution) and after (right, Log-Yeo-Johnson transformed) GPU-accelerated preprocessing.}
+  \label{fig:hist}
+\end{figure}
+
+The post-transformation histogram is symmetric and approximately bell-shaped, confirming that the closed-form Log-Yeo-Johnson stabilisation successfully removes the long speckle tail that would otherwise dominate early-epoch gradient updates.
+
+\section{Integrity Testing through Field Verification}
+\label{sec:results:field}
+
+The ultimate test of any edge-optimised deep-learning framework is not validation accuracy in a controlled A100 environment but consistent real-time inference on the actual target hardware. The \STSAR{} student model was exported to ONNX, compiled with NVIDIA TensorRT in mixed FP16 precision, and deployed to an NVIDIA Jetson Xavier NX development kit. The board was configured at its 15\,W power profile to emulate a realistic field-drone deployment envelope.
+
+Across a rolling batch of 500 Rotterdam test chips the deployed model logged a mean inference time of \textbf{26\,ms} per $256 \times 256$ tile (standard deviation $\pm 1.8$\,ms), well below the 30\,ms real-time ceiling typically imposed by drone-based acquisition pipelines. The model's F1 on-device after FP16 compilation was measured at $\mathbf{94.5\,\%}$ with an mIoU of $\mathbf{89.2\,\%}$; matching the FP32 A100 reference, confirming that the aggressive quantisation does not degrade spatial accuracy. Peak VRAM usage remained below 200\,MB and the board's average thermal envelope stayed at $\sim 58^{\circ}$C with no throttling events observed across a continuous 30-minute inference stress test.
+
+These field-validation results, together with the synthetic benchmarks of the previous section, establish that \STSAR{} meets every deployment target laid out in Chapter~\ref{chap:intro}: sub-40\,MB on-disk size ($34$\,MB), sub-30\,ms inference latency ($26$\,ms), competitive F1 ($0.945$), and full compatibility with low-power NVIDIA Jetson hardware commonly carried by field drones and rugged tablets. The end-to-end evaluation closes the loop from raw multi-temporal SAR ingestion to actionable urban-resilience indicators produced on the edge, without any dependence on cloud connectivity.

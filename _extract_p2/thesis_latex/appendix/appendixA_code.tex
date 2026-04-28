@@ -1,0 +1,32 @@
+\chapter{Source Code}
+\label{app:code}
+
+This appendix contains the source code listings for the essential files that constitute the implementation of the \STSAR{} architecture. Each file listing appears verbatim from the original project repository in order to enable reviewers and future contributors to examine the precise code utilised to achieve the reported outcomes in Chapter~\ref{chap:results}. The four code listings below pertain to the four main functions of the architecture discussed throughout Chapter~\ref{chap:method}, which include the orchestration of end-to-end training, the student model, the accelerated GPU Log-Yeo-Johnson preprocessor, and the teacher-specific helper for targets.
+
+\section{Training Pipeline}
+\label{app:code:train}
+
+The training pipeline (\texttt{train\_sar.py}) controls the entire three-step process of: (i) teacher specialisation for each task; (ii) MoE-based knowledge distillation of teachers to students; (iii) checkpoint serialisation to export ONNX/TensorRT. The core distillation loss is the composite cross-entropy + Kullback-Leibler divergence objective described in Equation~\eqref{eq:loss}.
+
+\lstinputlisting[language=Python, caption={End-to-end training pipeline.}, label={lst:train}]{appendix/code/train_sar.py}
+
+\section{Student Architecture}
+\label{app:code:student}
+
+The student network (\texttt{student\_model.py}) is a lightweight MobileNetV3-Small encoder fused with a ConvLSTM temporal module and a Dynamic MoE decoder head. The MoE router produces soft attention weights $(\alpha_1,\ldots,\alpha_4)$ over the four specialised expert branches, which are then blended before the final $1 \times 1$ classification convolution. The total parameter count of this module is $9.0$\,M.
+
+\lstinputlisting[language=Python, caption={Student architecture with dynamic MoE routing.}, label={lst:student}]{appendix/code/student_model.py}
+
+\section{GPU-Accelerated Preprocessing}
+\label{app:code:preproc}
+
+This module (\texttt{preprocessing.py}) implements the Log-Yeo-Johnson transformation entirely on the GPU, eliminating the CPU-bound normalisation bottleneck that traditionally cripples SAR inference pipelines. The transformation stabilises the heavily right-skewed Gamma distribution of raw SAR backscatter into a near-Gaussian distribution that is compatible with standard gradient-based optimisation.
+
+\lstinputlisting[language=Python, caption={GPU-resident Log-Yeo-Johnson preprocessing.}, label={lst:preproc}]{appendix/code/preprocessing.py}
+
+\section{Per-Teacher Specialisation Targets}
+\label{app:code:targets}
+
+This helper (\texttt{task\_targets.py}) derives physically distinct per-task ground-truth masks from the single SpaceNet6 building mask, so that each of the four ResNet-18 U-Net teachers in the ensemble is trained on a genuinely different objective: construction (mask interior), demolition (boundary ring via dilation minus erosion), vegetation (low-backscatter exterior), and roads (thin linear residual). Without this helper the four teachers would collapse to nearly identical weights and the MoE router would have nothing to blend.
+
+\lstinputlisting[language=Python, caption={Per-teacher specialisation target derivation.}, label={lst:targets}]{appendix/code/task_targets.py}
